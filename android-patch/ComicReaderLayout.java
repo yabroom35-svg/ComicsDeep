@@ -1,19 +1,13 @@
 package com.comicreader.app;
 
 import android.app.AlertDialog;
-import android.app.Dialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.*;
-import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
-import android.text.Layout;
-import android.text.StaticLayout;
-import android.text.TextPaint;
-import android.util.Base64;
 import android.view.*;
 import android.webkit.CookieManager;
 import android.webkit.WebSettings;
@@ -22,20 +16,13 @@ import android.webkit.WebViewClient;
 import android.widget.*;
 
 import com.google.android.gms.tasks.Tasks;
-import com.google.mlkit.nl.translate.*;
-import com.google.mlkit.vision.common.InputImage;
-import com.google.mlkit.vision.text.Text;
-import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.nl.translate.Translator;
 import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 
 import org.json.JSONArray;
-import org.json.JSONObject;
 
-import java.io.*;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -54,19 +41,7 @@ public class ComicReaderLayout extends FrameLayout {
     private boolean showingTranslation = false;
     private boolean busy = false;
     private Bitmap lastCapturedBitmap;
-    private final List<TranslatedPage> translatedPages = new ArrayList<>();
-
-    static class BubbleInfo {
-        RectF rect;
-        String translatedText;
-        int bgColor;
-        int textColor;
-    }
-
-    static class TranslatedPage {
-        Bitmap bitmap;
-        List<BubbleInfo> bubbles = new ArrayList<>();
-    }
+    private final List<ComicProcessor.Page> translatedPages = new ArrayList<>();
 
     public ComicReaderLayout(Context context) {
         super(context);
@@ -166,8 +141,7 @@ public class ComicReaderLayout extends FrameLayout {
         gd.setStroke(2, Color.parseColor("#E5E7EB"));
         btn.setBackground(gd);
         btn.setOnClickListener(listener);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         lp.setMargins(8, 0, 8, 0);
         btn.setLayoutParams(lp);
         return btn;
@@ -183,7 +157,6 @@ public class ComicReaderLayout extends FrameLayout {
         EditText input = new EditText(getContext());
         input.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
         input.setText(webView.getUrl() != null ? webView.getUrl() : "https://com-x.life");
-
         new AlertDialog.Builder(getContext())
                 .setTitle("Адрес сайта")
                 .setView(input)
@@ -221,10 +194,10 @@ public class ComicReaderLayout extends FrameLayout {
         executor.execute(() -> {
             try {
                 TextRecognizer recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-                Translator translator = createTranslator();
+                Translator translator = ComicProcessor.createTranslator();
                 Tasks.await(translator.downloadModelIfNeeded());
 
-                TranslatedPage page = translateBitmap(original, recognizer, translator);
+                ComicProcessor.Page page = ComicProcessor.translateBitmap(original, recognizer, translator);
                 mainHandler.post(() -> {
                     busy = false;
                     translatedPages.clear();
@@ -300,19 +273,23 @@ public class ComicReaderLayout extends FrameLayout {
             statusBar.setText("Найдено страниц: " + totalPages + ". Перевод...");
 
             executor.execute(() -> {
-                List<TranslatedPage> results = new ArrayList<>();
+                List<ComicProcessor.Page> results = new ArrayList<>();
                 try {
                     TextRecognizer recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-                    Translator translator = createTranslator();
+                    Translator translator = ComicProcessor.createTranslator();
                     Tasks.await(translator.downloadModelIfNeeded());
+
+                    String ua = webView.getSettings().getUserAgentString();
+                    String ref = webView.getUrl();
 
                     for (int i = 0; i < totalPages; i++) {
                         final int idx = i + 1;
                         mainHandler.post(() -> statusBar.setText("Перевод комикса: " + idx + " / " + totalPages));
-                        Bitmap bmp = downloadBitmap(urls.get(i));
+                        String imgUrl = urls.get(i);
+                        String cookie = CookieManager.getInstance().getCookie(imgUrl);
+                        Bitmap bmp = ComicProcessor.downloadBitmap(imgUrl, ua, cookie, ref);
                         if (bmp == null) continue;
-                        TranslatedPage tp = translateBitmap(bmp, recognizer, translator);
-                        results.add(tp);
+                        results.add(ComicProcessor.translateBitmap(bmp, recognizer, translator));
                     }
 
                     mainHandler.post(() -> {
@@ -335,143 +312,152 @@ public class ComicReaderLayout extends FrameLayout {
         });
     }
 
-    private Bitmap downloadBitmap(String imageUrl) {
-        try {
-            URL url = new URL(imageUrl);
-            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-            conn.setConnectTimeout(15000);
-            conn.setReadTimeout(20000);
-            conn.setRequestProperty("User-Agent", webView.getSettings().getUserAgentString());
-            String cookie = CookieManager.getInstance().getCookie(imageUrl);
-            if (cookie != null && !cookie.isEmpty()) {
-                conn.setRequestProperty("Cookie", cookie);
+    private void renderTranslatedPages() {
+        pagesContainer.removeAllViews();
+        for (ComicProcessor.Page page : translatedPages) {
+            PageView pv = new PageView(getContext(), page);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, 8, 0, 8);
+            pv.setLayoutParams(lp);
+            pagesContainer.addView(pv);
+        }
+    }
+
+    private void showTranslationView() {
+        showingTranslation = true;
+        webView.setVisibility(GONE);
+        translatedScroll.setVisibility(VISIBLE);
+        toggleButton.setVisibility(VISIBLE);
+        toggleButton.setText("Вернуться на сайт");
+    }
+
+    private void toggleTranslationView() {
+        if (translatedPages.isEmpty()) {
+            Toast.makeText(getContext(), "Сначала нажмите «Перевести экран» или «Весь комикс»", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        showingTranslation = !showingTranslation;
+        if (showingTranslation) {
+            webView.setVisibility(GONE);
+            translatedScroll.setVisibility(VISIBLE);
+            toggleButton.setText("Вернуться на сайт");
+            statusBar.setText("Режим чтения перевода");
+        } else {
+            translatedScroll.setVisibility(GONE);
+            webView.setVisibility(VISIBLE);
+            toggleButton.setText("Показать перевод");
+            statusBar.setText("Режим сайта");
+        }
+    }
+
+    private void startCharacterSelection() {
+        Bitmap bmp = (showingTranslation && !translatedPages.isEmpty())
+                ? translatedPages.get(0).bitmap
+                : captureWebView();
+        if (bmp == null) {
+            Toast.makeText(getContext(), "Нет изображения для выбора", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        CharacterSelectView selectView = new CharacterSelectView(getContext(), bmp, selectedCrop -> {
+            statusBar.setText("Отправляю персонажа в Gemini...");
+            requestCharacterSummary(selectedCrop);
+        });
+        addView(selectView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        statusBar.setText("Проведите пальцем рамку вокруг персонажа");
+    }
+
+    private void requestCharacterSummary(Bitmap crop) {
+        String apiKey = prefs.getString("gemini_key", "");
+        if (apiKey.isEmpty()) {
+            mainHandler.post(() -> {
+                Toast.makeText(getContext(), "Введите бесплатный Gemini API ключ в настройках", Toast.LENGTH_LONG).show();
+                showSettingsDialog();
+            });
+            return;
+        }
+        executor.execute(() -> {
+            ComicProcessor.requestCharacterSummary(apiKey, crop, (text, isErr) -> {
+                mainHandler.post(() -> {
+                    statusBar.setText(isErr ? "Ошибка Gemini" : "Сводка по персонажу готова");
+                    new AlertDialog.Builder(getContext())
+                            .setTitle("Сводка по персонажу")
+                            .setMessage(text)
+                            .setPositiveButton("Закрыть", null)
+                            .show();
+                });
+            });
+        });
+    }
+
+    private void showSettingsDialog() {
+        LinearLayout layout = new LinearLayout(getContext());
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(32, 16, 32, 16);
+        TextView label = new TextView(getContext());
+        label.setText("Бесплатный ключ Gemini (aistudio.google.com/app/apikey):");
+        layout.addView(label);
+        EditText keyInput = new EditText(getContext());
+        keyInput.setText(prefs.getString("gemini_key", ""));
+        layout.addView(keyInput);
+        new AlertDialog.Builder(getContext())
+                .setTitle("Настройки")
+                .setView(layout)
+                .setPositiveButton("Сохранить", (d, w) -> prefs.edit().putString("gemini_key", keyInput.getText().toString().trim()).apply())
+                .setNegativeButton("Закрыть", null)
+                .show();
+    }
+
+    private class PageView extends View {
+        private final ComicProcessor.Page page;
+        private final Matrix matrix = new Matrix();
+        private final Matrix invMatrix = new Matrix();
+        private long lastTapTime = 0;
+        private float lastTapX = 0, lastTapY = 0;
+
+        PageView(Context ctx, ComicProcessor.Page page) {
+            super(ctx);
+            this.page = page;
+            setBackgroundColor(Color.WHITE);
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int w = MeasureSpec.getSize(widthMeasureSpec);
+            int bmpW = page.bitmap.getWidth();
+            int bmpH = page.bitmap.getHeight();
+            int h = bmpW > 0 ? (int) ((long) w * bmpH / bmpW) : w;
+            setMeasuredDimension(w, Math.max(1, h));
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            RectF dst = new RectF(0, 0, getWidth(), getHeight());
+            RectF src = new RectF(0, 0, page.bitmap.getWidth(), page.bitmap.getHeight());
+            matrix.setRectToRect(src, dst, Matrix.ScaleToFit.FILL);
+            matrix.invert(invMatrix);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            canvas.drawBitmap(page.bitmap, matrix, p);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            if (event.getAction() == MotionEvent.ACTION_UP) {
+                long now = System.currentTimeMillis();
+                float x = event.getX(), y = event.getY();
+                if (now - lastTapTime < 320 && Math.hypot(x - lastTapX, y - lastTapY) < 90) {
+                    lastTapTime = 0;
+                    handleDoubleTap(x, y);
+                    return true;
+                }
+                lastTapTime = now;
+                lastTapX = x;
+                lastTapY = y;
             }
-            String ref = webView.getUrl();
-            if (ref != null) {
-                conn.setRequestProperty("Referer", ref);
-            }
-            if (conn.getResponseCode() >= 400) return null;
-            InputStream is = conn.getInputStream();
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = is.read(buf)) != -1) baos.write(buf, 0, n);
-            byte[] bytes = baos.toByteArray();
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private Translator createTranslator() {
-        TranslatorOptions options = new TranslatorOptions.Builder()
-                .setSourceLanguage(TranslateLanguage.ENGLISH)
-                .setTargetLanguage(TranslateLanguage.RUSSIAN)
-                .build();
-        return Translation.getClient(options);
-    }
-
-    private TranslatedPage translateBitmap(Bitmap original, TextRecognizer recognizer, Translator translator) throws Exception {
-        TranslatedPage page = new TranslatedPage();
-
-        Bitmap workBitmap = original;
-        int maxW = 1400;
-        if (original.getWidth() > maxW) {
-            int nh = Math.max(1, Math.round(original.getHeight() * ((float) maxW / original.getWidth())));
-            workBitmap = Bitmap.createScaledBitmap(original, maxW, nh, true);
+            return true;
         }
 
-        Bitmap mutable = workBitmap.copy(Bitmap.Config.ARGB_8888, true);
-        Canvas canvas = new Canvas(mutable);
-
-        int sliceH = 1500;
-        int overlap = 320;
-        int totalH = workBitmap.getHeight();
-        int width = workBitmap.getWidth();
-
-        List<BubbleInfo> bubbles = new ArrayList<>();
-        int yStart = 0;
-        while (yStart < totalH) {
-            int yEnd = Math.min(totalH, yStart + sliceH);
-            int h = yEnd - yStart;
-            if (h < 20) break;
-
-            Bitmap slice = Bitmap.createBitmap(workBitmap, 0, yStart, width, h);
-            InputImage inputImage = InputImage.fromBitmap(slice, 0);
-            Text text = Tasks.await(recognizer.process(inputImage));
-
-            for (Text.TextBlock block : text.getTextBlocks()) {
-                Rect blockBox = block.getBoundingBox();
-                if (blockBox == null) continue;
-
-                boolean touchesTop = yStart > 0 && blockBox.top <= 4;
-                boolean touchesBottom = yEnd < totalH && blockBox.bottom >= h - 4;
-                if (touchesTop || touchesBottom) continue;
-
-                String blockText = block.getText().replace("\n", " ").trim();
-                if (blockText.length() < 2) continue;
-                if (isMostlyCyrillic(blockText)) continue;
-
-                String translated = Tasks.await(translator.translate(blockText));
-                if (translated == null || translated.trim().isEmpty()) continue;
-
-                RectF rect = new RectF(
-                        blockBox.left,
-                        blockBox.top + yStart,
-                        blockBox.right,
-                        blockBox.bottom + yStart
-                );
-
-                float pad = Math.max(4f, Math.min(12f, rect.height() * 0.08f));
-                rect.set(rect.left - pad, rect.top - pad, rect.right + pad, rect.bottom + pad);
-                rect.left = Math.max(0, rect.left);
-                rect.top = Math.max(0, rect.top);
-                rect.right = Math.min(mutable.getWidth(), rect.right);
-                rect.bottom = Math.min(mutable.getHeight(), rect.bottom);
-
-                int bgColor = estimateDominantColor(mutable, rect);
-                int textColor = isLightColor(bgColor) ? Color.parseColor("#111111") : Color.WHITE;
-
-                Paint erasePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                erasePaint.setColor(bgColor);
-                canvas.drawRoundRect(rect, 10f, 10f, erasePaint);
-
-                drawFittedText(canvas, rect, translated, textColor);
-
-                BubbleInfo bi = new BubbleInfo();
-                bi.rect = rect;
-                bi.translatedText = translated;
-                bi.bgColor = bgColor;
-                bi.textColor = textColor;
-                bubbles.add(bi);
-            }
-
-            if (yEnd >= totalH) break;
-            yStart = yEnd - overlap;
-        }
-
-        page.bitmap = mutable;
-        page.bubbles = bubbles;
-        return page;
-    }
-
-    private boolean isMostlyCyrillic(String s) {
-        int cyr = 0, lat = 0;
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if ((c >= 'А' && c <= 'я') || c == 'Ё' || c == 'ё') cyr++;
-            else if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) lat++;
-        }
-        return cyr > lat;
-    }
-
-    private int estimateDominantColor(Bitmap bmp, RectF rect) {
-        int left = Math.max(0, (int) rect.left);
-        int top = Math.max(0, (int) rect.top);
-        int right = Math.min(bmp.getWidth() - 1, (int) rect.right);
-        int bottom = Math.min(bmp.getHeight() - 1, (int) rect.bottom);
-        if (right <= left || bottom <= top) return Color.WHITE;
-
-        Map<Integer, Integer> hist = new HashMap<>();
-        int stepX = Math.max(1, (right - left) / 28);
-        int stepY = Math.max
+        private void handleDoubleTap(float vx, float vy) {
+            float[] pts = new float[]{vx, vy};
+            invMatrix.mapPoints(pts);
+            float bx = pt
