@@ -1,5 +1,6 @@
 package com.comicreader.app;
 
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.RectF;
@@ -8,6 +9,21 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class Models {
+    private static Typeface COMIC;
+
+    public static void initFont(Context ctx) {
+        if (COMIC != null) return;
+        try {
+            COMIC = Typeface.createFromAsset(ctx.getAssets(), "comic_font.ttf");
+        } catch (Exception e) {
+            COMIC = Typeface.create("casual", Typeface.BOLD);
+        }
+    }
+
+    public static Typeface comicFont() {
+        return COMIC != null ? COMIC : Typeface.create("casual", Typeface.BOLD);
+    }
+
     public static class Bubble {
         public RectF rect;
         public String translatedText;
@@ -22,10 +38,6 @@ public class Models {
 
     public interface SummaryCallback {
         void onDone(String text, boolean isError);
-    }
-
-    public static Typeface comicFont() {
-        return Typeface.create("casual", Typeface.BOLD);
     }
 
     public static boolean isLight(int color) {
