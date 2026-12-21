@@ -1,6 +1,7 @@
 package com.comicreader.app;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.RectF;
@@ -12,12 +13,29 @@ public class Models {
     private static Typeface COMIC;
     public static boolean ONLINE_TRANSLATE = true;
 
+    public static int translateProvider = 0;
+    public static String geminiKey = "";
+    public static String openRouterKey = "";
+    public static String groqKey = "";
+
     public static void initFont(Context ctx) {
         if (COMIC != null) return;
         try {
             COMIC = Typeface.createFromAsset(ctx.getAssets(), "comic_font.ttf");
         } catch (Exception e) {
             COMIC = Typeface.create("sans-serif-condensed", Typeface.BOLD);
+        }
+    }
+
+    public static void loadPrefs(SharedPreferences prefs) {
+        if (prefs == null) return;
+        int oldProv = translateProvider;
+        translateProvider = prefs.getInt("translate_provider", 0);
+        geminiKey = prefs.getString("gemini_key", "").trim();
+        openRouterKey = prefs.getString("openrouter_key", "").trim();
+        groqKey = prefs.getString("groq_key", "").trim();
+        if (oldProv != translateProvider) {
+            TranslatorEngine.clearIfProviderChanged();
         }
     }
 
