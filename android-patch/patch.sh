@@ -4,8 +4,19 @@ set -e
 TARGET_DIR="android/app/src/main/java/com/comicreader/app"
 mkdir -p "$TARGET_DIR"
 
-cp android-patch/MainActivity.java "$TARGET_DIR/MainActivity.java"
-cp android-patch/ComicReaderLayout.java "$TARGET_DIR/ComicReaderLayout.java"
+FILES="MainActivity.java CharacterSelectView.java BubbleZoomDialog.java ComicProcessor.java ComicReaderLayout.java"
+
+for f in $FILES; do
+  if [ ! -s "android-patch/$f" ]; then
+    echo "ERROR: Missing or empty android-patch/$f"
+    exit 1
+  fi
+  tail -n 5 "android-patch/$f" | grep -q "}" || {
+    echo "ERROR: File android-patch/$f looks truncated!"
+    exit 1
+  }
+  cp "android-patch/$f" "$TARGET_DIR/$f"
+done
 
 cat >> android/app/build.gradle << 'EOF'
 
