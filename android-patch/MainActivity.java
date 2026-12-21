@@ -10,6 +10,8 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle b) {
         super.onCreate(b);
+        Models.initFont(this);
+        Models.loadPrefs(getSharedPreferences("comic_prefs", MODE_PRIVATE));
         reader = new ComicReaderLayout(this);
         setContentView(reader);
     }
