@@ -97,7 +97,10 @@ public class PanelFinder {
                 if (streak >= 4) { left = firstWhiteX + 1; break; }
             } else streak = 0;
         }
-        if (left < 0) left = Math.max(0, (int) s.left - Math.max((int) s.width() * 1.5f, 140));
+        if (left < 0) {
+            int fallback = Math.max(140, (int) (s.width() * 1.5f));
+            left = Math.max(0, (int) s.left - fallback);
+        }
 
         int right = -1;
         streak = 0; firstWhiteX = -1;
@@ -110,7 +113,10 @@ public class PanelFinder {
                 if (streak >= 4) { right = firstWhiteX - 1; break; }
             } else streak = 0;
         }
-        if (right < 0) right = Math.min(W - 1, (int) s.right + Math.max((int) s.width() * 1.5f, 140));
+        if (right < 0) {
+            int fallback = Math.max(140, (int) (s.width() * 1.5f));
+            right = Math.min(W - 1, (int) s.right + fallback);
+        }
         if (right <= left) {
             left = Math.max(0, (int) s.left - 120);
             right = Math.min(W, (int) s.right + 120);
