@@ -1,0 +1,8 @@
+{
+  "appId": "com.comicreader.app",
+  "appName": "ComicReader",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
