@@ -75,7 +75,8 @@ public class CbzLoader {
         File tmp = new File(L.getContext().getCacheDir(), "cbz_" + System.nanoTime() + ".cbz");
         try (InputStream is = L.getContext().getContentResolver().openInputStream(uri);
              FileOutputStream fos = new FileOutputStream(tmp)) {
-            byte[] buf = new byte[8192]; int n;
+            byte[] buf = new byte[8192];
+            int n;
             while ((n = is.read(buf)) != -1) fos.write(buf, 0, n);
         }
         try (ZipFile zip = new ZipFile(tmp)) {
@@ -93,11 +94,12 @@ public class CbzLoader {
                 L.mainHandler.post(() -> L.statusBar.setText("CBZ: перевод " + cur + " / " + tot));
                 byte[] bytes;
                 try (InputStream eis = zip.getInputStream(e); ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-                    byte[] buf = new byte[8192]; int n;
+                    byte[] buf = new byte[8192];
+                    int n;
                     while ((n = eis.read(buf)) != -1) baos.write(buf, 0, n);
                     bytes = baos.toByteArray();
                 }
-                Bitmap bmp = decodeSampled(bytes, 1500);
+                Bitmap bmp = decodeSampled(bytes, 2048);
                 if (bmp == null) continue;
                 Models.Page page = ComicTranslator.translatePage(bmp, rec, tr);
                 L.mainHandler.post(() -> L.addPageToReader(page));
