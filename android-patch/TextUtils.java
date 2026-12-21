@@ -3,12 +3,6 @@ package com.comicreader.app;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.RectF;
-import com.google.android.gms.tasks.Tasks;
-import com.google.mlkit.nl.translate.Translator;
-import org.json.JSONArray;
-import java.io.*;
-import java.net.*;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -76,7 +70,8 @@ public class TextUtils {
         return s.trim();
     }
 
-    private static String protect(String s) {
+    public static String protect(String s) {
+        if (s == null) return "";
         String r = s;
         for (String[] p : NAMES) {
             r = r.replaceAll("(?i)\\b" + Pattern.quote(p[0]) + "\\b", p[1]);
@@ -103,6 +98,7 @@ public class TextUtils {
     }
 
     public static boolean isCyrillic(String s) {
+        if (s == null) return false;
         int cyr = 0, lat = 0;
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
@@ -152,93 +148,5 @@ public class TextUtils {
         int[] best = null;
         for (int[] v : map.values()) if (best == null || v[0] > best[0]) best = v;
         return (best == null || best[0] == 0) ? Color.WHITE : Color.rgb(best[1] / best[0], best[2] / best[0], best[3] / best[0]);
-    }
-
-    private static String google(String text) {
-        try {
-            String q = URLEncoder.encode(text, "UTF-8");
-            URL u = new URL("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ru&dt=t&q=" + q);
-            HttpURLConnection c = (HttpURLConnection) u.openConnection();
-            c.setConnectTimeout(6000); c.setReadTimeout(7000);
-            c.setRequestProperty("User-Agent", "Mozilla/5.0");
-            if (c.getResponseCode() >= 400) return null;
-            StringBuilder sb = new StringBuilder();
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
-                String s; while ((s = br.readLine()) != null) sb.append(s);
-            }
-            JSONArray root = new JSONArray(sb.toString());
-            JSONArray segs = root.getJSONArray(0);
-            StringBuilder out = new StringBuilder();
-            for (int i = 0; i < segs.length(); i++) {
-                JSONArray seg = segs.getJSONArray(i);
-                if (seg.length() > 0 && !seg.isNull(0)) out.append(seg.getString(0));
-            }
-            return out.toString().trim();
-        } catch (Exception e) { return null; }
-    }
-
-    private static String myMemory(String text) {
-        try {
-            URL u = new URL("https://api.mymemory.translated.net/get?q=" + URLEncoder.encode(text, "UTF-8") + "&langpair=en|ru");
-            HttpURLConnection c = (HttpURLConnection) u.openConnection();
-            c.setConnectTimeout(5000); c.setReadTimeout(6000);
-            if (c.getResponseCode() >= 400) return null;
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
-                StringBuilder sb = new StringBuilder(); String line;
-                while ((line = br.readLine()) != null) sb.append(line);
-                String resp = sb.toString();
-                int i = resp.indexOf("\"translatedText\":\"");
-                if (i >= 0) {
-                    int st = i + 18, en = resp.indexOf("\"", st);
-                    if (en > st) return resp.substring(st, en);
-                }
-            }
-        } catch (Exception e) { }
-        return null;
-    }
-
-    public static String translate(String raw, Translator tr, Map<String, String> cache) {
-        String norm = cleanOcr(raw);
-        if (norm.length() < 2 || isCyrillic(norm)) return null;
-        String prot = protect(norm);
-        if (cache.containsKey(prot)) return cache.get(prot);
-
-        String g = null, gr = null;
-
-        if (Models.ONLINE_TRANSLATE) {
-            g = LibreTranslateHelper.translate(prot);
-            if (g != null) gr = restore(g);
-            if (gr != null && !isUntranslated(gr)) { cache.put(prot, gr); return gr; }
-
-            g = google(prot);
-            if (g != null) gr = restore(g);
-            if (gr != null && !isUntranslated(gr)) { cache.put(prot, gr); return gr; }
-        }
-
-        String ml = null, mr = null;
-        try { ml = Tasks.await(tr.translate(prot)); } catch (Exception e) { }
-        if (ml != null) mr = restore(ml);
-        if (mr != null && !isUntranslated(mr)) { cache.put(prot, mr); return mr; }
-
-        if (!Models.ONLINE_TRANSLATE) {
-            g = LibreTranslateHelper.translate(prot);
-            if (g != null) gr = restore(g);
-            if (gr != null && !isUntranslated(gr)) { cache.put(prot, gr); return gr; }
-
-            g = google(prot);
-            if (g != null) gr = restore(g);
-            if (gr != null && !isUntranslated(gr)) { cache.put(prot, gr); return gr; }
-        }
-
-        String mm = myMemory(prot);
-        if (mm != null) {
-            String mrr = restore(mm);
-            if (!isUntranslated(mrr)) { cache.put(prot, mrr); return mrr; }
-        }
-
-        String best = (gr != null && gr.length() > (mr != null ? mr.length() : 0)) ? gr : mr;
-        if (best == null) best = restore(prot);
-        cache.put(prot, best != null ? best : "");
-        return best;
     }
 }
