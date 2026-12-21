@@ -4,16 +4,16 @@ set -e
 TARGET_DIR="android/app/src/main/java/com/comicreader/app"
 mkdir -p "$TARGET_DIR"
 
-FILES="MainActivity.java CharacterSelectView.java BubbleZoomDialog.java ComicProcessor.java TranslatedPageView.java ComicActions.java ComicReaderLayout.java"
+FILES="MainActivity.java Models.java ComicDrawer.java BubbleZoomDialog.java CharacterSelectView.java ZoomablePageView.java ComicTranslator.java ComicActions.java ComicReaderLayout.java"
 
 for f in $FILES; do
   if [ ! -s "android-patch/$f" ]; then
-    echo "ERROR: Missing or empty android-patch/$f"
+    echo "ERROR: Missing android-patch/$f"
     exit 1
   fi
-  LAST_LINE=$(tail -n 1 "android-patch/$f" | tr -d '[:space:]')
-  if [ "$LAST_LINE" != "}" ]; then
-    echo "ERROR: File android-patch/$f is truncated! Last line: '$LAST_LINE'"
+  LAST=$(tail -n 1 "android-patch/$f" | tr -d '[:space:]')
+  if [ "$LAST" != "}" ]; then
+    echo "ERROR: File android-patch/$f truncated! Last line: $LAST"
     exit 1
   fi
   cp "android-patch/$f" "$TARGET_DIR/$f"
