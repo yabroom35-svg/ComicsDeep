@@ -1,17 +1,13 @@
 package com.comicreader.app;
 
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
+import android.graphics.*;
 import android.net.Uri;
 import android.provider.OpenableColumns;
-
 import com.google.mlkit.nl.translate.Translator;
 import com.google.mlkit.vision.text.TextRecognizer;
-
 import java.io.*;
-import java.util.Locale;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
+import java.util.*;
+import java.util.zip.*;
 
 public class CbzLoader {
 
@@ -38,8 +34,7 @@ public class CbzLoader {
         }
         try (InputStream is = L.getContext().getContentResolver().openInputStream(uri)) {
             if (is != null) {
-                int b1 = is.read();
-                int b2 = is.read();
+                int b1 = is.read(), b2 = is.read();
                 return b1 == 'P' && b2 == 'K';
             }
         } catch (Exception e) { }
@@ -54,29 +49,61 @@ public class CbzLoader {
                 || n.endsWith(".webp") || n.endsWith(".bmp") || n.endsWith(".gif");
     }
 
+    private static int naturalCompare(String a, String b) {
+        int i = 0, j = 0;
+        while (i < a.length() && j < b.length()) {
+            char ca = a.charAt(i), cb = b.charAt(j);
+            if (Character.isDigit(ca) && Character.isDigit(cb)) {
+                int ni = i, nj = j;
+                while (ni < a.length() && Character.isDigit(a.charAt(ni))) ni++;
+                while (nj < b.length() && Character.isDigit(b.charAt(nj))) nj++;
+                String na = a.substring(i, ni).replaceFirst("^0+", "");
+                String nb = b.substring(j, nj).replaceFirst("^0+", "");
+                if (na.length() != nb.length()) return na.length() - nb.length();
+                int cmp = na.compareTo(nb);
+                if (cmp != 0) return cmp;
+                i = ni; j = nj;
+            } else {
+                if (ca != cb) return Character.compare(Character.toLowerCase(ca), Character.toLowerCase(cb));
+                i++; j++;
+            }
+        }
+        return (a.length() - i) - (b.length() - j);
+    }
+
     public static void translateZip(ComicReaderLayout L, Uri uri, TextRecognizer rec, Translator tr) throws Exception {
+        File tmp = new File(L.getContext().getCacheDir(), "cbz_" + System.nanoTime() + ".cbz");
         try (InputStream is = L.getContext().getContentResolver().openInputStream(uri);
-             ZipInputStream zis = new ZipInputStream(new BufferedInputStream(is))) {
-            ZipEntry entry;
-            int pageNum = 0;
-            byte[] buf = new byte[8192];
-            while ((entry = zis.getNextEntry()) != null) {
-                String ename = entry.getName();
-                if (entry.isDirectory() || !isImageName(ename)) continue;
-                pageNum++;
-                final int cur = pageNum;
-                L.mainHandler.post(() -> L.statusBar.setText("CBZ: перевод страницы " + cur + "..."));
-
-                ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                int n;
-                while ((n = zis.read(buf)) != -1) baos.write(buf, 0, n);
-                byte[] bytes = baos.toByteArray();
-
+             FileOutputStream fos = new FileOutputStream(tmp)) {
+            byte[] buf = new byte[8192]; int n;
+            while ((n = is.read(buf)) != -1) fos.write(buf, 0, n);
+        }
+        try (ZipFile zip = new ZipFile(tmp)) {
+            List<ZipEntry> entries = new ArrayList<>();
+            Enumeration<? extends ZipEntry> en = zip.entries();
+            while (en.hasMoreElements()) {
+                ZipEntry e = en.nextElement();
+                if (!e.isDirectory() && isImageName(e.getName())) entries.add(e);
+            }
+            Collections.sort(entries, (a, b) -> naturalCompare(a.getName(), b.getName()));
+            int total = entries.size(), idx = 0;
+            for (ZipEntry e : entries) {
+                idx++;
+                final int cur = idx, tot = total;
+                L.mainHandler.post(() -> L.statusBar.setText("CBZ: перевод " + cur + " / " + tot));
+                byte[] bytes;
+                try (InputStream eis = zip.getInputStream(e); ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+                    byte[] buf = new byte[8192]; int n;
+                    while ((n = eis.read(buf)) != -1) baos.write(buf, 0, n);
+                    bytes = baos.toByteArray();
+                }
                 Bitmap bmp = decodeSampled(bytes, 1500);
                 if (bmp == null) continue;
                 Models.Page page = ComicTranslator.translatePage(bmp, rec, tr);
                 L.mainHandler.post(() -> L.addPageToReader(page));
             }
+        } finally {
+            tmp.delete();
         }
     }
 
