@@ -23,6 +23,38 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
 
+    - name: Prepare web project
+      run: |
+        rm -rf github
+        mkdir -p www
+        cat > package.json << 'EOF'
+        {
+          "name": "comic-reader",
+          "version": "1.0.0",
+          "private": true,
+          "dependencies": {
+            "@capacitor/android": "^6.2.4",
+            "@capacitor/core": "^6.2.4"
+          },
+          "devDependencies": {
+            "@capacitor/cli": "^6.2.4"
+          }
+        }
+        EOF
+        cat > capacitor.config.json << 'EOF'
+        {
+          "appId": "com.comicreader.app",
+          "appName": "ComicReader",
+          "webDir": "www",
+          "server": { "androidScheme": "https" }
+        }
+        EOF
+        cat > www/index.html << 'EOF'
+        <!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>ComicReader</title></head>
+        <body style="background:#121218;color:#fff;font-family:sans-serif;text-align:center;padding:40px;">
+        <h1>ComicReader</h1></body></html>
+        EOF
+
     - name: Install dependencies
       run: npm install
 
@@ -32,7 +64,7 @@ jobs:
     - name: Sync Capacitor
       run: npx cap sync
 
-    - name: Apply patch
+    - name: Apply native patch
       run: bash android-patch/patch.sh
 
     - name: Grant execute permission for gradlew
