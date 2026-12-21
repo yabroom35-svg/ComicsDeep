@@ -23,7 +23,6 @@ public class PageAnalyzer {
         int ow = ocr.getWidth(), oh = ocr.getHeight();
 
         List<Models.TextBlock> list = new ArrayList<>();
-        Map<String, String> cache = new HashMap<>();
         int sliceH = 1500, overlap = 300, step = sliceH - overlap;
 
         for (int y0 = 0; y0 < oh; y0 += step) {
@@ -51,13 +50,9 @@ public class PageAnalyzer {
                 if (r.width() < 8 || r.height() < 8) continue;
                 if (TextUtils.isJunk(raw, r, W, H)) continue;
 
-                String trans = TextUtils.translate(raw, tr, cache);
-                if (trans == null || trans.trim().isEmpty()) continue;
-
                 Models.TextBlock blk = new Models.TextBlock();
                 blk.rect = r;
                 blk.original = TextUtils.cleanOcr(raw);
-                blk.translated = trans;
                 blk.bgColor = TextUtils.sampleBg(orig, r);
 
                 boolean dup = false;
@@ -74,6 +69,8 @@ public class PageAnalyzer {
             }
             if (y1 >= oh) break;
         }
+
+        TranslatorEngine.translateBatch(list, tr);
 
         page.blocks = list;
         page.analyzed = true;
