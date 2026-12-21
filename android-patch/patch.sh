@@ -9,7 +9,7 @@ rm -f "$TARGET_DIR"/*.java
 curl -fL --retry 3 -o "$ASSETS_DIR/comic_font.ttf" "https://raw.githubusercontent.com/google/fonts/main/ofl/balsamiqsans/BalsamiqSans-Bold.ttf" || \
 curl -fL --retry 3 -o "$ASSETS_DIR/comic_font.ttf" "https://raw.githubusercontent.com/google/fonts/main/ofl/pangolin/Pangolin-Regular.ttf" || true
 
-FILES="MainActivity.java Models.java TextUtils.java PageAnalyzerHelper.java PageAnalyzer.java PageReaderView.java CharacterSelectView.java CbzLoader.java SummaryProviders.java ComicActions.java ComicReaderLayout.java"
+FILES="MainActivity.java Models.java TextUtils.java PageAnalyzer.java PageReaderView.java CharacterSelectView.java CbzLoader.java SummaryProviders.java ComicActions.java ComicReaderLayout.java"
 
 for f in $FILES; do
   if [ ! -s "android-patch/$f" ]; then echo "ERROR: Missing android-patch/$f"; exit 1; fi
@@ -17,6 +17,20 @@ for f in $FILES; do
   if [ "$LAST" != "}" ]; then echo "ERROR: File android-patch/$f truncated! Last: $LAST"; exit 1; fi
   cp "android-patch/$f" "$TARGET_DIR/$f"
 done
+
+cat > "$TARGET_DIR/PageAnalyzerHelper.java" << 'EOF'
+package com.comicreader.app;
+
+import com.google.mlkit.nl.translate.*;
+
+public class PageAnalyzerHelper {
+    public static Translator createTranslator() {
+        return Translation.getClient(new TranslatorOptions.Builder()
+                .setSourceLanguage(TranslateLanguage.ENGLISH)
+                .setTargetLanguage(TranslateLanguage.RUSSIAN).build());
+    }
+}
+EOF
 
 cat >> android/app/build.gradle << 'EOF'
 
