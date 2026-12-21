@@ -141,7 +141,8 @@ public class ComicReaderLayout extends FrameLayout {
         gd.setStroke(2, Color.parseColor("#E5E7EB"));
         btn.setBackground(gd);
         btn.setOnClickListener(listener);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         lp.setMargins(8, 0, 8, 0);
         btn.setLayoutParams(lp);
         return btn;
@@ -157,6 +158,7 @@ public class ComicReaderLayout extends FrameLayout {
         EditText input = new EditText(getContext());
         input.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
         input.setText(webView.getUrl() != null ? webView.getUrl() : "https://com-x.life");
+
         new AlertDialog.Builder(getContext())
                 .setTitle("Адрес сайта")
                 .setView(input)
@@ -190,7 +192,6 @@ public class ComicReaderLayout extends FrameLayout {
         lastCapturedBitmap = original;
         busy = true;
         statusBar.setText("Распознаю текст и перевожу экран...");
-
         executor.execute(() -> {
             try {
                 TextRecognizer recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
@@ -233,12 +234,12 @@ public class ComicReaderLayout extends FrameLayout {
                 "  const out = [];" +
                 "  const seen = new Set();" +
                 "  for (const img of imgs) {" +
-                "    const w = img.naturalWidth || img.clientWidth || 0;" +
-                "    const h = img.naturalHeight || img.clientHeight || 0;" +
-                "    const src = img.currentSrc || img.src || '';" +
+                "    const w = img.naturalWidth  img.clientWidth  0;" +
+                "    const h = img.naturalHeight  img.clientHeight  0;" +
+                "    const src = img.currentSrc  img.src  '';" +
                 "    if (!src || seen.has(src)) continue;" +
                 "    const cls = (img.className || '').toLowerCase();" +
-                "    if (cls.includes('avatar') || cls.includes('logo') || cls.includes('icon')) continue;" +
+                "    if (cls.includes('avatar')  cls.includes('logo')  cls.includes('icon')) continue;" +
                 "    if (w >= 280 && h >= 280) { seen.add(src); out.push(src); }" +
                 "  }" +
                 "  return JSON.stringify(out);" +
@@ -316,7 +317,8 @@ public class ComicReaderLayout extends FrameLayout {
         pagesContainer.removeAllViews();
         for (ComicProcessor.Page page : translatedPages) {
             PageView pv = new PageView(getContext(), page);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
             lp.setMargins(0, 8, 0, 8);
             pv.setLayoutParams(lp);
             pagesContainer.addView(pv);
@@ -365,7 +367,6 @@ public class ComicReaderLayout extends FrameLayout {
         addView(selectView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         statusBar.setText("Проведите пальцем рамку вокруг персонажа");
     }
-
     private void requestCharacterSummary(Bitmap crop) {
         String apiKey = prefs.getString("gemini_key", "");
         if (apiKey.isEmpty()) {
@@ -393,16 +394,21 @@ public class ComicReaderLayout extends FrameLayout {
         LinearLayout layout = new LinearLayout(getContext());
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(32, 16, 32, 16);
+
         TextView label = new TextView(getContext());
         label.setText("Бесплатный ключ Gemini (aistudio.google.com/app/apikey):");
         layout.addView(label);
+
         EditText keyInput = new EditText(getContext());
         keyInput.setText(prefs.getString("gemini_key", ""));
         layout.addView(keyInput);
+
         new AlertDialog.Builder(getContext())
                 .setTitle("Настройки")
                 .setView(layout)
-                .setPositiveButton("Сохранить", (d, w) -> prefs.edit().putString("gemini_key", keyInput.getText().toString().trim()).apply())
+                .setPositiveButton("Сохранить", (d, w) -> {
+                    prefs.edit().putString("gemini_key", keyInput.getText().toString().trim()).apply();
+                })
                 .setNegativeButton("Закрыть", null)
                 .show();
     }
@@ -445,7 +451,8 @@ public class ComicReaderLayout extends FrameLayout {
             if (event.getAction() == MotionEvent.ACTION_UP) {
                 long now = System.currentTimeMillis();
                 float x = event.getX(), y = event.getY();
-                if (now - lastTapTime < 320 && Math.hypot(x - lastTapX, y - lastTapY) < 90) {
+                if (now - lastTapTime < 320 &&
+                        Math.hypot(x - lastTapX, y - lastTapY) < 90) {
                     lastTapTime = 0;
                     handleDoubleTap(x, y);
                     return true;
@@ -458,6 +465,3 @@ public class ComicReaderLayout extends FrameLayout {
         }
 
         private void handleDoubleTap(float vx, float vy) {
-            float[] pts = new float[]{vx, vy};
-            invMatrix.mapPoints(pts);
-            float bx = pt
