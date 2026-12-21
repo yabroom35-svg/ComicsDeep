@@ -14,21 +14,18 @@ public class PageReaderView extends View {
     }
 
     public final Models.Page page;
-    private final OnBlockTap listener;
     private final Matrix matrix = new Matrix();
     private final Matrix invMatrix = new Matrix();
     private final ScaleGestureDetector scaleDet;
     private final GestureDetector tapDet;
 
     private float scale = 1f, tx = 0f, ty = 0f;
-    private float downX, downY;
-    private long downTime;
+    private float lastX, lastY;
     private Models.TextBlock selected;
 
     public PageReaderView(Context ctx, Models.Page page, OnBlockTap listener) {
         super(ctx);
         this.page = page;
-        this.listener = listener;
         setBackgroundColor(Color.parseColor("#121218"));
 
         scaleDet = new ScaleGestureDetector(ctx, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -48,6 +45,26 @@ public class PageReaderView extends View {
         });
 
         tapDet = new GestureDetector(ctx, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(MotionEvent e) { return true; }
+
+            @Override
+            public boolean onSingleTapConfirmed(MotionEvent e) {
+                float[] pt = new float[]{e.getX(), e.getY()};
+                invMatrix.mapPoints(pt);
+                Models.TextBlock b = findBlock(pt[0], pt[1]);
+                RectF seed;
+                if (b != null) {
+                    selected = b;
+                    seed = new RectF(b.rect);
+                } else {
+                    selected = null;
+                    seed = new RectF(pt[0] - 8, pt[1] - 8, pt[0] + 8, pt[1] + 8);
+                }
+                invalidate();
+                PanelZoomDialog.show(getContext(), page, seed);
+                return true;
+            }
+
             @Override
             public boolean onDoubleTap(MotionEvent e) {
                 if (scale > 1.1f) { scale = 1f; tx = 0f; ty = 0f; }
@@ -86,12 +103,13 @@ public class PageReaderView extends View {
         matrix.postTranslate(w / 2f + tx, h / 2f + ty);
         matrix.invert(invMatrix);
 
-        canvas.drawBitmap(page.bitmap, matrix, new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG));
+        canvas.drawBitmap(page.bitmap, matrix,
+                new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG));
 
-        if (page.analyzed && !page.blocks.isEmpty()) {
+        if (page.analyzed && page.blocks != null && !page.blocks.isEmpty()) {
             Paint hint = new Paint(Paint.ANTI_ALIAS_FLAG);
             hint.setStyle(Paint.Style.STROKE);
-            hint.setColor(Color.argb(75, 0, 190, 255));
+            hint.setColor(Color.argb(55, 0, 190, 255));
             hint.setStrokeWidth(2f);
             RectF dst = new RectF();
             for (Models.TextBlock b : page.blocks) {
@@ -102,7 +120,7 @@ public class PageReaderView extends View {
                 Paint sel = new Paint(Paint.ANTI_ALIAS_FLAG);
                 sel.setStyle(Paint.Style.STROKE);
                 sel.setColor(Color.parseColor("#FFD700"));
-                sel.setStrokeWidth(5f);
+                sel.setStrokeWidth(4f);
                 matrix.mapRect(dst, selected.rect);
                 canvas.drawRoundRect(dst, 10f, 10f, sel);
             }
@@ -135,32 +153,17 @@ public class PageReaderView extends View {
         scaleDet.onTouchEvent(e);
         tapDet.onTouchEvent(e);
 
-        int action = e.getActionMasked();
-        if (action == MotionEvent.ACTION_DOWN) {
-            downX = e.getX();
-            downY = e.getY();
-            downTime = System.currentTimeMillis();
-        } else if (action == MotionEvent.ACTION_MOVE && scale > 1.01f && e.getPointerCount() == 1) {
-            tx += e.getX() - downX;
-            ty += e.getY() - downY;
-            downX = e.getX();
-            downY = e.getY();
+        int act = e.getActionMasked();
+        if (act == MotionEvent.ACTION_DOWN) {
+            lastX = e.getX();
+            lastY = e.getY();
+        } else if (act == MotionEvent.ACTION_MOVE && scale > 1.01f && e.getPointerCount() == 1) {
+            tx += e.getX() - lastX;
+            ty += e.getY() - lastY;
+            lastX = e.getX();
+            lastY = e.getY();
             clamp();
             invalidate();
-        } else if (action == MotionEvent.ACTION_UP) {
-            float dx = e.getX() - downX;
-            float dy = e.getY() - downY;
-            long dt = System.currentTimeMillis() - downTime;
-            if (Math.hypot(dx, dy) < 18f && dt < 380) {
-                float[] pt = new float[]{e.getX(), e.getY()};
-                invMatrix.mapPoints(pt);
-                Models.TextBlock b = findBlock(pt[0], pt[1]);
-                if (b != null) {
-                    selected = b;
-                    invalidate();
-                    listener.onTap(b);
-                }
-            }
         }
         return true;
     }
