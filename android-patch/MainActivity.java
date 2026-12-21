@@ -8,15 +8,15 @@ public class MainActivity extends BridgeActivity {
     private ComicReaderLayout reader;
 
     @Override
-    public void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+    public void onCreate(Bundle b) {
+        super.onCreate(b);
         reader = new ComicReaderLayout(this);
         setContentView(reader);
     }
 
     @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (reader != null) reader.onPickResult(requestCode, resultCode, data);
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (reader != null) reader.onPickResult(req, res, data);
     }
 }
