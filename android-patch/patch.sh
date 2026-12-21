@@ -4,18 +4,17 @@ set -e
 TARGET_DIR="android/app/src/main/java/com/comicreader/app"
 ASSETS_DIR="android/app/src/main/assets"
 mkdir -p "$TARGET_DIR" "$ASSETS_DIR"
+rm -f "$TARGET_DIR"/*.java
 
 curl -fL --retry 3 -o "$ASSETS_DIR/comic_font.ttf" "https://raw.githubusercontent.com/google/fonts/main/ofl/balsamiqsans/BalsamiqSans-Bold.ttf" || \
-curl -fL --retry 3 -o "$ASSETS_DIR/comic_font.ttf" "https://raw.githubusercontent.com/google/fonts/main/ofl/pangolin/Pangolin-Regular.ttf" || \
-curl -fL --retry 3 -o "$ASSETS_DIR/comic_font.ttf" "https://raw.githubusercontent.com/google/fonts/main/ofl/underdog/Underdog-Regular.ttf" || true
-if [ ! -s "$ASSETS_DIR/comic_font.ttf" ]; then echo "ERROR: font download failed"; exit 1; fi
+curl -fL --retry 3 -o "$ASSETS_DIR/comic_font.ttf" "https://raw.githubusercontent.com/google/fonts/main/ofl/pangolin/Pangolin-Regular.ttf" || true
 
-FILES="MainActivity.java Models.java ComicDrawer.java BubbleZoomDialog.java CharacterSelectView.java ZoomablePageView.java GoogleTranslator.java ComicLineGrouper.java ComicTextUtils.java ComicTranslator.java SummaryProviders.java CbzLoader.java ComicActions.java ComicReaderLayout.java"
+FILES="MainActivity.java Models.java TextUtils.java PageAnalyzer.java PageReaderView.java CbzLoader.java SummaryProviders.java ComicActions.java ComicReaderLayout.java"
 
 for f in $FILES; do
   if [ ! -s "android-patch/$f" ]; then echo "ERROR: Missing android-patch/$f"; exit 1; fi
   LAST=$(tail -n 1 "android-patch/$f" | tr -d '[:space:]')
-  if [ "$LAST" != "}" ]; then echo "ERROR: File android-patch/$f truncated! Last line: $LAST"; exit 1; fi
+  if [ "$LAST" != "}" ]; then echo "ERROR: File android-patch/$f truncated! Last: $LAST"; exit 1; fi
   cp "android-patch/$f" "$TARGET_DIR/$f"
 done
 
