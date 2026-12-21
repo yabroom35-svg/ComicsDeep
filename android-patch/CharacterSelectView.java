@@ -1,7 +1,12 @@
 package com.comicreader.app;
 
 import android.content.Context;
-import android.graphics.*;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -36,7 +41,7 @@ public class CharacterSelectView extends View {
         if (selection != null) {
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
             p.setStyle(Paint.Style.STROKE);
-            p.setColor(Color.parseColor("#2563EB"));
+            p.setColor(Color.parseColor("#FFD700"));
             p.setStrokeWidth(8f);
             canvas.drawRect(selection, p);
         }
@@ -79,8 +84,8 @@ public class CharacterSelectView extends View {
         int top = Math.max(0, (int) mapped.top);
         int right = Math.min(bitmap.getWidth(), (int) mapped.right);
         int bottom = Math.min(bitmap.getHeight(), (int) mapped.bottom);
-
         if (right - left < 20 || bottom - top < 20) return;
+
         Bitmap crop = Bitmap.createBitmap(bitmap, left, top, right - left, bottom - top);
         if (getParent() instanceof ViewGroup) {
             ((ViewGroup) getParent()).removeView(this);
