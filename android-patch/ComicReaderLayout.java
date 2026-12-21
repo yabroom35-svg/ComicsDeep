@@ -43,6 +43,7 @@ public class ComicReaderLayout extends FrameLayout {
 
     public ComicReaderLayout(Context context) {
         super(context);
+        Models.initFont(context);
         prefs = context.getSharedPreferences("comic_prefs", Context.MODE_PRIVATE);
         buildUi();
         showHome();
@@ -70,6 +71,7 @@ public class ComicReaderLayout extends FrameLayout {
         readerOverlay = new FrameLayout(getContext());
         readerOverlay.setBackgroundColor(Color.parseColor("#121218"));
         readerOverlay.setVisibility(GONE);
+
         translatedScroll = new ScrollView(getContext());
         translatedScroll.setBackgroundColor(Color.parseColor("#121218"));
         pagesContainer = new LinearLayout(getContext());
@@ -94,9 +96,9 @@ public class ComicReaderLayout extends FrameLayout {
         title.setPadding(0, 10, 0, 30);
         homeContainer.addView(title);
 
-        homeContainer.addView(bigButton("Мои комиксы\n(перевести файлы)", "#B3E94560", v -> ComicActions.pickComics(this)));
+        homeContainer.addView(bigButton("Мои комиксы / CBZ\n(перевести файлы)", "#B3E94560", v -> ComicActions.pickComics(this)));
         homeContainer.addView(bigButton("Com-X.life", "#B300D4FF", v -> openComX()));
-        homeContainer.addView(bigButton("Настройки Gemini", "#B3FFD700", v -> ComicActions.showSettings(this)));
+        homeContainer.addView(bigButton("Настройки", "#B3FFD700", v -> ComicActions.showSettings(this)));
         addView(homeContainer, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         LinearLayout top = new LinearLayout(getContext());
@@ -259,5 +261,14 @@ public class ComicReaderLayout extends FrameLayout {
         Bitmap bmp = Bitmap.createBitmap(webView.getWidth(), webView.getHeight(), Bitmap.Config.ARGB_8888);
         webView.draw(new Canvas(bmp));
         return bmp;
+    }
+
+    Bitmap captureCurrentView() {
+        if (showingTranslation && translatedScroll.getWidth() > 0 && translatedScroll.getHeight() > 0) {
+            Bitmap bmp = Bitmap.createBitmap(translatedScroll.getWidth(), translatedScroll.getHeight(), Bitmap.Config.ARGB_8888);
+            translatedScroll.draw(new Canvas(bmp));
+            return bmp;
+        }
+        return captureWebView();
     }
 }
