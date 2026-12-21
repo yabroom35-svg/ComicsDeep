@@ -10,6 +10,7 @@ import java.util.List;
 
 public class Models {
     private static Typeface COMIC;
+    public static boolean ONLINE_TRANSLATE = true;
 
     public static void initFont(Context ctx) {
         if (COMIC != null) return;
