@@ -3,64 +3,8 @@ package com.comicreader.app;
 import com.google.android.gms.tasks.Tasks;
 import com.google.mlkit.nl.translate.Translator;
 import java.util.*;
-import java.util.regex.Pattern;
 
 public class ComicTextUtils {
-
-    private static final String[][] GLOSSARY = new String[][]{
-            {"Professor Charles Xavier", "[[P_XAVIER]]"},
-            {"Charles Xavier", "[[P_XAVIER]]"},
-            {"Professor X", "[[P_XAVIER]]"},
-            {"Kitty Pryde", "[[KITTY]]"},
-            {"Katherine Pryde", "[[KITTY]]"},
-            {"Kurt Wagner", "[[NIGHTCRAWLER]]"},
-            {"Nightcrawler", "[[NIGHTCRAWLER]]"},
-            {"Piotr Rasputin", "[[COLOSSUS]]"},
-            {"Peter Rasputin", "[[COLOSSUS]]"},
-            {"Colossus", "[[COLOSSUS]]"},
-            {"Ororo Munroe", "[[ORORO]]"},
-            {"Ororo", "[[ORORO]]"},
-            {"Storm", "[[STORM]]"},
-            {"Wolverine", "[[WOLVERINE]]"},
-            {"Logan", "[[WOLVERINE]]"},
-            {"Cyclops", "[[CYCLOPS]]"},
-            {"Jean Grey", "[[JEANGREY]]"},
-            {"Rogue", "[[ROGUE]]"},
-            {"Gambit", "[[GAMBIT]]"},
-            {"Magneto", "[[MAGNETO]]"},
-            {"Shi'ar", "[[SHIAR]]"},
-            {"Starjammers", "[[STARJAMMERS]]"},
-            {"Danger Room", "[[DANGERROOM]]"},
-            {"X-Men", "[[XMEN]]"},
-            {"X-Mansion", "[[XMANSION]]"},
-            {"Sentinels", "[[SENTINELS]]"},
-            {"Sentinel", "[[SENTINEL]]"},
-            {"Cerebro", "[[CEREBRO]]"}
-    };
-
-    private static final Map<String, String> GLOSSARY_RU = new HashMap<>();
-    static {
-        GLOSSARY_RU.put("[[P_XAVIER]]", "Профессор Чарльз Ксавьер");
-        GLOSSARY_RU.put("[[KITTY]]", "Китти Прайд");
-        GLOSSARY_RU.put("[[NIGHTCRAWLER]]", "Ночной Змей");
-        GLOSSARY_RU.put("[[COLOSSUS]]", "Колосс");
-        GLOSSARY_RU.put("[[ORORO]]", "Ороро");
-        GLOSSARY_RU.put("[[STORM]]", "Шторм");
-        GLOSSARY_RU.put("[[WOLVERINE]]", "Росомаха");
-        GLOSSARY_RU.put("[[CYCLOPS]]", "Циклоп");
-        GLOSSARY_RU.put("[[JEANGREY]]", "Джин Грей");
-        GLOSSARY_RU.put("[[ROGUE]]", "Роуг");
-        GLOSSARY_RU.put("[[GAMBIT]]", "Гамбит");
-        GLOSSARY_RU.put("[[MAGNETO]]", "Магнето");
-        GLOSSARY_RU.put("[[SHIAR]]", "Ши'ар");
-        GLOSSARY_RU.put("[[STARJAMMERS]]", "Звёздные Мстители");
-        GLOSSARY_RU.put("[[DANGERROOM]]", "Комната Опасностей");
-        GLOSSARY_RU.put("[[XMEN]]", "Люди Икс");
-        GLOSSARY_RU.put("[[XMANSION]]", "Особняк Икс");
-        GLOSSARY_RU.put("[[SENTINELS]]", "Стражи");
-        GLOSSARY_RU.put("[[SENTINEL]]", "Страж");
-        GLOSSARY_RU.put("[[CEREBRO]]", "Церебро");
-    }
 
     public static String cleanOcr(String s) {
         s = s.replace('\n', ' ').replaceAll("\\s+", " ").trim();
@@ -70,22 +14,23 @@ public class ComicTextUtils {
         return s.trim();
     }
 
-    public static String protectGlossary(String s) {
+    public static String postFix(String s) {
+        if (s == null) return null;
         String res = s;
-        for (String[] pair : GLOSSARY) {
-            res = res.replaceAll("(?i)\\b" + Pattern.quote(pair[0]) + "\\b", pair[1]);
-        }
-        return res;
-    }
-
-    public static String restoreGlossary(String s) {
-        String res = s;
-        for (Map.Entry<String, String> e : GLOSSARY_RU.entrySet()) {
-            res = res.replace(e.getKey(), e.getValue());
-        }
+        res = res.replaceAll("(?i)\\[*\\s*РОСОМАХ\\w*\\s*\\]*", "Росомаха");
+        res = res.replaceAll("(?i)\\[*\\s*ЛЮДИ\\s*ИКС\\s*\\]*", "Люди Икс");
+        res = res.replaceAll("(?i)\\[*\\s*НОЧНОЙ\\s*ЗМЕЙ\\s*\\]*", "Ночной Змей");
+        res = res.replaceAll("(?i)\\[*\\s*КОЛОСС\\s*\\]*", "Колосс");
+        res = res.replaceAll("(?i)\\[*\\s*КИТТИ[^\\]]*\\]*", "Китти Прайд");
+        res = res.replaceAll("(?i)\\[*\\s*ШТОРМ\\s*\\]*", "Шторм");
+        res = res.replaceAll("(?i)\\[*\\s*РОУГ\\s*\\]*", "Роуг");
+        res = res.replaceAll("(?i)\\[*\\s*ПРОФЕССОР[^\\]]*\\]*", "Профессор Ксавьер");
+        res = res.replaceAll("(?i)\\[*\\s*ОРOРО\\s*\\]*", "Ороро");
         res = res.replace("Креально близко", "Довольно близко");
         res = res.replace("Огоро", "Ороро");
         res = res.replace("есть чена", "есть шанс");
+        res = res.replaceAll("\\[+|\\]+", "");
+        res = res.replaceAll("\\s+", " ").trim();
         return res;
     }
 
@@ -127,36 +72,35 @@ public class ComicTextUtils {
     public static String translateText(String raw, Translator tr, Map<String, String> cache) {
         String norm = cleanOcr(raw);
         if (norm.length() < 2 || isPureCyrillic(norm)) return null;
-        String protectedText = protectGlossary(norm);
-        String cached = cache.get(protectedText);
+        String cached = cache.get(norm);
         if (cached != null) return cached.isEmpty() ? null : cached;
 
         String g = null, ml = null;
         if (Models.ONLINE_TRANSLATE) {
-            g = GoogleTranslator.translate(protectedText);
+            g = GoogleTranslator.translate(norm);
             if (g != null && !isUntranslated(g)) {
-                g = restoreGlossary(g);
-                cache.put(protectedText, g);
+                g = postFix(g);
+                cache.put(norm, g);
                 return g;
             }
         }
-        try { ml = Tasks.await(tr.translate(protectedText)); } catch (Exception e) { }
+        try { ml = Tasks.await(tr.translate(norm)); } catch (Exception e) { }
         if (ml != null && !isUntranslated(ml)) {
-            ml = restoreGlossary(ml);
-            cache.put(protectedText, ml);
+            ml = postFix(ml);
+            cache.put(norm, ml);
             return ml;
         }
         if (!Models.ONLINE_TRANSLATE) {
-            g = GoogleTranslator.translate(protectedText);
+            g = GoogleTranslator.translate(norm);
             if (g != null && !isUntranslated(g)) {
-                g = restoreGlossary(g);
-                cache.put(protectedText, g);
+                g = postFix(g);
+                cache.put(norm, g);
                 return g;
             }
         }
         String best = (g != null && g.length() > (ml != null ? ml.length() : 0)) ? g : ml;
-        if (best != null) best = restoreGlossary(best);
-        cache.put(protectedText, best != null ? best : "");
+        if (best != null) best = postFix(best);
+        cache.put(norm, best != null ? best : "");
         return best;
     }
 }
