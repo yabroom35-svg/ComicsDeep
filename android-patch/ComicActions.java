@@ -44,7 +44,7 @@ public class ComicActions {
                 }
                 L.busy = false;
                 L.mainHandler.post(() -> {
-                    L.statusBar.setText("Готово! Нажмите на облачко для перевода");
+                    L.statusBar.setText("Готово! Идёт анализ текста...");
                     L.analyzePendingPagesAsync();
                 });
             } catch (Exception e) {
@@ -189,37 +189,45 @@ public class ComicActions {
         layout.setPadding(36, 20, 36, 20);
         scroll.addView(layout);
 
-        CheckBox cb = new CheckBox(L.getContext());
-        cb.setText("Онлайн-перевод Google (качественнее)");
-        cb.setChecked(L.prefs.getBoolean("translate_online", true));
-        layout.addView(cb);
+        layout.addView(label(L, "Переводчик комиксов:"));
+        String[] trOpts = {
+                "Gemini (ИИ, контекст) — нужен ключ",
+                "Pollinations AI (ИИ, без ключа)",
+                "Google Translate (онлайн)",
+                "LibreTranslate (онлайн)",
+                "OpenRouter (ИИ, ключ)",
+                "Groq (ИИ, ключ)",
+                "ML Kit (офлайн)"
+        };
+        Spinner trSp = new Spinner(L.getContext());
+        ArrayAdapter<String> trAd = new ArrayAdapter<>(L.getContext(), android.R.layout.simple_spinner_item, trOpts);
+        trAd.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        trSp.setAdapter(trAd);
+        trSp.setSelection(Math.max(0, Math.min(6, L.prefs.getInt("translate_provider", 0))));
+        layout.addView(trSp);
 
-        TextView t = new TextView(L.getContext());
-        t.setText("Сервис сводки по персонажу:");
-        t.setPadding(0, 16, 0, 4);
-        layout.addView(t);
+        layout.addView(label(L, "Сервис сводки по персонажу:"));
+        String[] sumOpts = {"Gemini (Google)", "Pollinations (без ключа)", "OpenRouter", "Groq", "Офлайн"};
+        Spinner sumSp = new Spinner(L.getContext());
+        ArrayAdapter<String> sumAd = new ArrayAdapter<>(L.getContext(), android.R.layout.simple_spinner_item, sumOpts);
+        sumAd.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        sumSp.setAdapter(sumAd);
+        sumSp.setSelection(Math.max(0, Math.min(4, L.prefs.getInt("summary_provider", 0))));
+        layout.addView(sumSp);
 
-        String[] opts = {"Gemini (Google)", "Pollinations (без ключа)", "OpenRouter", "Groq", "Офлайн"};
-        Spinner sp = new Spinner(L.getContext());
-        ArrayAdapter<String> ad = new ArrayAdapter<>(L.getContext(), android.R.layout.simple_spinner_item, opts);
-        ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        sp.setAdapter(ad);
-        sp.setSelection(Math.max(0, Math.min(4, L.prefs.getInt("summary_provider", 0))));
-        layout.addView(sp);
-
-        layout.addView(label(L, "Ключ Gemini:"));
+        layout.addView(label(L, "Ключ Gemini (aistudio.google.com/app/apikey):"));
         EditText gem = new EditText(L.getContext());
         gem.setInputType(InputType.TYPE_CLASS_TEXT);
         gem.setText(L.prefs.getString("gemini_key", ""));
         layout.addView(gem);
 
-        layout.addView(label(L, "Ключ OpenRouter:"));
+        layout.addView(label(L, "Ключ OpenRouter (необязательно):"));
         EditText or = new EditText(L.getContext());
         or.setInputType(InputType.TYPE_CLASS_TEXT);
         or.setText(L.prefs.getString("openrouter_key", ""));
         layout.addView(or);
 
-        layout.addView(label(L, "Ключ Groq:"));
+        layout.addView(label(L, "Ключ Groq (необязательно):"));
         EditText gr = new EditText(L.getContext());
         gr.setInputType(InputType.TYPE_CLASS_TEXT);
         gr.setText(L.prefs.getString("groq_key", ""));
@@ -229,14 +237,15 @@ public class ComicActions {
                 .setTitle("Настройки")
                 .setView(scroll)
                 .setPositiveButton("Сохранить", (d, w) -> {
-                    Models.ONLINE_TRANSLATE = cb.isChecked();
                     L.prefs.edit()
-                            .putBoolean("translate_online", cb.isChecked())
-                            .putInt("summary_provider", sp.getSelectedItemPosition())
+                            .putInt("translate_provider", trSp.getSelectedItemPosition())
+                            .putInt("summary_provider", sumSp.getSelectedItemPosition())
                             .putString("gemini_key", gem.getText().toString().trim())
                             .putString("openrouter_key", or.getText().toString().trim())
                             .putString("groq_key", gr.getText().toString().trim())
                             .apply();
+                    Models.loadPrefs(L.prefs);
+                    Toast.makeText(L.getContext(), "Сохранено", Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton("Закрыть", null)
                 .show();
