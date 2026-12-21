@@ -10,6 +10,7 @@ import android.text.InputType;
 import android.view.View;
 import android.webkit.CookieManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
