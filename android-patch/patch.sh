@@ -2,9 +2,13 @@
 set -e
 
 TARGET_DIR="android/app/src/main/java/com/comicreader/app"
-mkdir -p "$TARGET_DIR"
+ASSETS_DIR="android/app/src/main/assets"
+mkdir -p "$TARGET_DIR" "$ASSETS_DIR"
 
-FILES="MainActivity.java Models.java ComicDrawer.java BubbleZoomDialog.java CharacterSelectView.java ZoomablePageView.java ComicTranslator.java ComicActions.java ComicReaderLayout.java"
+curl -fsSL "https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/balsamiqsans/BalsamiqSans-Bold.ttf" -o "$ASSETS_DIR/comic_font.ttf" || \
+curl -fsSL "https://raw.githubusercontent.com/google/fonts/main/ofl/neucha/Neucha-Regular.ttf" -o "$ASSETS_DIR/comic_font.ttf" || true
+
+FILES="MainActivity.java Models.java ComicDrawer.java BubbleZoomDialog.java CharacterSelectView.java ZoomablePageView.java ComicTranslator.java SummaryProviders.java CbzLoader.java ComicActions.java ComicReaderLayout.java"
 
 for f in $FILES; do
   if [ ! -s "android-patch/$f" ]; then
