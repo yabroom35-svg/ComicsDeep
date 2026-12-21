@@ -64,7 +64,7 @@ public class ComicLineGrouper {
         float avgH = g.avgH();
         float minH = Math.min(ln.height(), prev.height());
         float maxH = Math.max(ln.height(), prev.height());
-        if (maxH / Math.max(1f, minH) > 1.4f) return false;
+        if (maxH / Math.max(1f, minH) > 1.45f) return false;
 
         float dy = ln.rect.top - prev.rect.bottom;
         if (dy < -minH * 0.35f || dy > Math.max(avgH * 1.15f, 12f)) return false;
@@ -73,15 +73,11 @@ public class ComicLineGrouper {
         float minW = Math.min(ln.width(), prev.width());
         float maxW = Math.max(ln.width(), prev.width());
 
-        if (dy < -minH * 0.4f && ovX <= 0) return false;
-        if (ovX >= minW * 0.45f) {
-            if (maxW / Math.max(1f, minW) > 2.2f && ovX < minW * 0.65f) return false;
-            return true;
-        }
-        boolean centered = Math.abs(ln.centerX() - prev.centerX()) <= maxW * 0.36f && ovX >= -minW * 0.15f;
-        boolean leftAligned = Math.abs(ln.rect.left - g.minLeft) <= avgH * 0.55f && ovX > 0;
-        boolean rightAligned = Math.abs(ln.rect.right - g.maxRight) <= avgH * 0.55f && ovX > 0;
-        return centered || leftAligned || rightAligned;
+        if (ovX >= minW * 0.4f) return true;
+        boolean centered = Math.abs(ln.centerX() - prev.centerX()) <= maxW * 0.4f && ovX >= -minW * 0.1f;
+        boolean aligned = Math.abs(ln.rect.left - g.minLeft) <= avgH * 0.55f
+                || Math.abs(ln.rect.right - g.maxRight) <= avgH * 0.55f;
+        return centered || aligned;
     }
 
     public static List<Group> groupLines(List<LineData> rawLines) {
@@ -97,6 +93,28 @@ public class ComicLineGrouper {
             }
             if (target != null) target.add(ln);
             else { Group g = new Group(); g.add(ln); groups.add(g); }
+        }
+
+        // Объединяем пересекающиеся группы, чтобы текст не наезжал сам на себя
+        boolean merged = true;
+        while (merged) {
+            merged = false;
+            for (int i = 0; i < groups.size() && !merged; i++) {
+                for (int j = i + 1; j < groups.size(); j++) {
+                    Group a = groups.get(i), b = groups.get(j);
+                    if (!RectF.intersects(a.rect, b.rect)) continue;
+                    float ix = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
+                    float iy = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
+                    float inter = Math.max(0, ix) * Math.max(0, iy);
+                    float minArea = Math.min(a.rect.width() * a.rect.height(), b.rect.width() * b.rect.height());
+                    if (inter > minArea * 0.18f) {
+                        for (LineData ld : b.lines) a.add(ld);
+                        groups.remove(j);
+                        merged = true;
+                        break;
+                    }
+                }
+            }
         }
         return groups;
     }
