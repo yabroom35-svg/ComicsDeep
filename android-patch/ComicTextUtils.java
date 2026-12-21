@@ -1,53 +1,49 @@
 package com.comicreader.app;
 
+import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.graphics.RectF;
 import com.google.android.gms.tasks.Tasks;
 import com.google.mlkit.nl.translate.Translator;
+import org.json.JSONArray;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.Pattern;
 
-public class ComicTextUtils {
+public class TextUtils {
 
     private static final String[][] NAMES = {
-            {"Professor Charles Xavier", "ZXQ90XZ"},
-            {"Charles Xavier", "ZXQ91XZ"},
-            {"Professor X", "ZXQ92XZ"},
-            {"Kitty Pryde", "ZXQ93XZ"},
-            {"Kurt Wagner", "ZXQ94XZ"},
-            {"Nightcrawler", "ZXQ95XZ"},
-            {"Piotr Rasputin", "ZXQ96XZ"},
-            {"Peter Rasputin", "ZXQ97XZ"},
-            {"Colossus", "ZXQ98XZ"},
-            {"Ororo Munroe", "ZXQ99XZ"},
-            {"Ororo", "ZXQ80XZ"},
-            {"Storm", "ZXQ81XZ"},
-            {"Wolverine", "ZXQ82XZ"},
-            {"Logan", "ZXQ83XZ"},
-            {"Cyclops", "ZXQ84XZ"},
-            {"Jean Grey", "ZXQ85XZ"},
-            {"Rogue", "ZXQ86XZ"},
-            {"Gambit", "ZXQ87XZ"},
-            {"Magneto", "ZXQ88XZ"},
-            {"Shi'ar", "ZXQ89XZ"},
-            {"Starjammers", "ZXQ70XZ"},
-            {"Danger Room", "ZXQ71XZ"},
-            {"X-Men", "ZXQ72XZ"},
-            {"X-Mansion", "ZXQ73XZ"},
-            {"Sentinels", "ZXQ74XZ"},
-            {"Sentinel", "ZXQ75XZ"},
-            {"Cerebro", "ZXQ76XZ"},
-            {"Peter", "ZXQ77XZ"},
-            {"Pete", "ZXQ78XZ"},
-            {"Kitty", "ZXQ79XZ"}
+            {"Professor Charles Xavier", "XQ90Z"},
+            {"Charles Xavier", "XQ91Z"},
+            {"Professor X", "XQ92Z"},
+            {"Kitty Pryde", "XQ93Z"},
+            {"Kurt Wagner", "XQ94Z"},
+            {"Nightcrawler", "XQ95Z"},
+            {"Piotr Rasputin", "XQ96Z"},
+            {"Peter Rasputin", "XQ97Z"},
+            {"Colossus", "XQ98Z"},
+            {"Ororo Munroe", "XQ99Z"},
+            {"Ororo", "XQ80Z"},
+            {"Storm", "XQ81Z"},
+            {"Wolverine", "XQ82Z"},
+            {"Logan", "XQ83Z"},
+            {"Cyclops", "XQ84Z"},
+            {"Jean Grey", "XQ85Z"},
+            {"Rogue", "XQ86Z"},
+            {"Gambit", "XQ87Z"},
+            {"Magneto", "XQ88Z"},
+            {"Shi'ar", "XQ89Z"},
+            {"Starjammers", "XQ70Z"},
+            {"X-Men", "XQ72Z"},
+            {"Cerebro", "XQ76Z"}
     };
 
     private static final Map<String, String> RU = new HashMap<>();
     static {
         RU.put("90", "Профессор Чарльз Ксавьер");
-        RU.put("91", "Профессор Чарльз Ксавьер");
+        RU.put("91", "Чарльз Ксавьер");
         RU.put("92", "Профессор Икс");
         RU.put("93", "Китти Прайд");
         RU.put("94", "Курт Вагнер");
@@ -67,22 +63,13 @@ public class ComicTextUtils {
         RU.put("88", "Магнето");
         RU.put("89", "Ши'ар");
         RU.put("70", "Старджаммеры");
-        RU.put("71", "Комната Опасностей");
         RU.put("72", "Люди Икс");
-        RU.put("73", "Особняк Икс");
-        RU.put("74", "Стражи");
-        RU.put("75", "Страж");
         RU.put("76", "Церебро");
-        RU.put("77", "Питер");
-        RU.put("78", "Питер");
-        RU.put("79", "Китти");
     }
 
     public static String cleanOcr(String s) {
         if (s == null) return "";
         s = s.replace('\n', ' ').replaceAll("\\s+", " ").trim();
-        s = s.replaceAll("(?i)\\bX[- ]?Men\\b", "X-Men");
-        s = s.replaceAll("(?<=[A-Za-z])1(?=[A-Za-z])", "I");
         s = s.replaceAll("--+", " — ");
         s = s.replaceAll("^[|~_\\s]+|[|~_\\s]+$", "");
         s = s.replaceAll("\\s+([,.!?;:])", "$1");
@@ -90,37 +77,32 @@ public class ComicTextUtils {
     }
 
     private static String protect(String s) {
-        String res = s;
+        String r = s;
         for (String[] p : NAMES) {
-            res = res.replaceAll("(?i)\\b" + Pattern.quote(p[0]) + "\\b", p[1]);
+            r = r.replaceAll("(?i)\\b" + Pattern.quote(p[0]) + "\\b", p[1]);
         }
-        return res;
+        return r;
     }
 
-    public static String restoreAndFix(String s) {
+    public static String restore(String s) {
         if (s == null) return null;
         String r = s;
-        r = r.replaceAll("(?i)ZXQ\\s*(\\d{2})\\s*XZ", "[[$1]]");
-        for (int i = 0; i < 10; i++) {
+        r = r.replaceAll("(?i)XQ\\s*(\\d{2})\\s*Z", "[[$1]]");
+        for (int k = 0; k < 5; k++) {
             for (Map.Entry<String, String> e : RU.entrySet()) {
                 r = r.replace("[[" + e.getKey() + "]]", e.getValue());
             }
         }
-        r = r.replaceAll("(?i)профессор\\s*ксавьер", "Профессор Ксавьер");
-        r = r.replaceAll("(?i)профессор\\s*чарльз\\s*ксавьер", "Профессор Чарльз Ксавьер");
-        r = r.replaceAll("(?i)(^|\\s)и\\s*росомаха", "$1И Росомаха");
-        r = r.replaceAll("([,;:])(?=[А-Яа-яA-Za-z])", "$1 ");
-        r = r.replace("Пити", "Питер");
         r = r.replace("Огоро", "Ороро");
+        r = r.replace("Пити", "Питер");
         r = r.replace("Креально близко", "Довольно близко");
         r = r.replace("есть чена", "есть шанс");
-        r = r.replace("РАЗБОЙНИК", "Роуг");
         r = r.replaceAll("\\[+|\\]+", "");
         r = r.replaceAll("\\s+", " ").trim();
         return r;
     }
 
-    public static boolean isPureCyrillic(String s) {
+    public static boolean isCyrillic(String s) {
         int cyr = 0, lat = 0;
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
@@ -141,34 +123,67 @@ public class ComicTextUtils {
         return lat >= 4 && cyr < Math.max(2, lat * 0.15f);
     }
 
-    public static boolean isJunk(String raw, float avgH, float medianH, boolean inBox,
-                                 int W, int H, RectF r) {
-        String t = raw.trim();
-        String low = t.toLowerCase(Locale.ROOT);
+    public static boolean isJunk(String t, RectF r, int W, int H) {
+        String low = t.trim().toLowerCase(Locale.ROOT);
         if (low.matches("^(krak|bam|boom|crash|bang|pow|zap|thwip|snikt|whoosh|slam|wham|clang|kaboom|blam|fwoosh|thud|smash|crack|rip|snap|poof|good shot)[!?.]*$")) return true;
         if (low.matches("^(x[- ]?men|xmen|marvel|com[- ]?x(\\.life)?|www\\..*)$")) return true;
-        if (low.contains("rights reserved") || low.contains("marvel characters")) return true;
-        if (r.top < H * 0.045f && low.matches(".*(writer|penciler|editor|issue|marvel|com-x).*")) return true;
-        if (r.bottom > H * 0.93f && (low.contains("marvel") || low.contains("www.") || low.contains("com-x"))) return true;
-        if (!inBox) {
-            int words = t.split("\\s+").length;
-            boolean allCaps = t.equals(t.toUpperCase(Locale.ROOT)) && t.matches(".*[A-Z].*");
-            if (allCaps && words <= 2 && t.length() <= 16 && avgH > medianH * 1.3f) return true;
-            if (words < 3 && t.length() < 14) return true;
-            if (r.width() / Math.max(1f, r.height()) > 12f) return true;
-        }
+        if (low.contains("rights reserved") || low.contains("marvel characters") || low.contains("pure coincidence")) return true;
+        if (low.startsWith("©") || low.contains("copyright")) return true;
+        if (r.bottom > H * 0.92f && (low.contains("marvel") || low.contains("www.") || low.contains("com-x"))) return true;
         return false;
+    }
+
+    public static int sampleBg(Bitmap bmp, RectF rect) {
+        int l = Math.max(0, (int) rect.left), t = Math.max(0, (int) rect.top);
+        int r = Math.min(bmp.getWidth() - 1, (int) rect.right), b = Math.min(bmp.getHeight() - 1, (int) rect.bottom);
+        if (r <= l || b <= t) return Color.WHITE;
+        Map<Integer, int[]> map = new HashMap<>();
+        int sx = Math.max(1, (r - l) / 16), sy = Math.max(1, (b - t) / 16);
+        for (int x = l; x <= r; x += sx) {
+            for (int y = t; y <= b; y += sy) {
+                int c = bmp.getPixel(x, y);
+                if ((Color.red(c) + Color.green(c) + Color.blue(c)) / 3 < 85) continue;
+                int key = ((Color.red(c) >> 4) << 4) << 16 | ((Color.green(c) >> 4) << 4) << 8 | ((Color.blue(c) >> 4) << 4);
+                int[] v = map.get(key);
+                if (v == null) { v = new int[]{0, 0, 0, 0}; map.put(key, v); }
+                v[0]++; v[1] += Color.red(c); v[2] += Color.green(c); v[3] += Color.blue(c);
+            }
+        }
+        int[] best = null;
+        for (int[] v : map.values()) if (best == null || v[0] > best[0]) best = v;
+        return (best == null || best[0] == 0) ? Color.WHITE : Color.rgb(best[1] / best[0], best[2] / best[0], best[3] / best[0]);
+    }
+
+    private static String google(String text) {
+        try {
+            String q = URLEncoder.encode(text, "UTF-8");
+            URL u = new URL("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ru&dt=t&q=" + q);
+            HttpURLConnection c = (HttpURLConnection) u.openConnection();
+            c.setConnectTimeout(6000); c.setReadTimeout(7000);
+            c.setRequestProperty("User-Agent", "Mozilla/5.0");
+            if (c.getResponseCode() >= 400) return null;
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+                String s; while ((s = br.readLine()) != null) sb.append(s);
+            }
+            JSONArray root = new JSONArray(sb.toString());
+            JSONArray segs = root.getJSONArray(0);
+            StringBuilder out = new StringBuilder();
+            for (int i = 0; i < segs.length(); i++) {
+                JSONArray seg = segs.getJSONArray(i);
+                if (seg.length() > 0 && !seg.isNull(0)) out.append(seg.getString(0));
+            }
+            return out.toString().trim();
+        } catch (Exception e) { return null; }
     }
 
     private static String myMemory(String text) {
         try {
-            URL u = new URL("https://api.mymemory.translated.net/get?q="
-                    + URLEncoder.encode(text, "UTF-8") + "&langpair=en|ru");
+            URL u = new URL("https://api.mymemory.translated.net/get?q=" + URLEncoder.encode(text, "UTF-8") + "&langpair=en|ru");
             HttpURLConnection c = (HttpURLConnection) u.openConnection();
             c.setConnectTimeout(5000); c.setReadTimeout(6000);
             if (c.getResponseCode() >= 400) return null;
-            try (BufferedReader br = new BufferedReader(
-                    new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
                 StringBuilder sb = new StringBuilder(); String line;
                 while ((line = br.readLine()) != null) sb.append(line);
                 String resp = sb.toString();
@@ -182,33 +197,33 @@ public class ComicTextUtils {
         return null;
     }
 
-    public static String translateText(String raw, Translator tr, Map<String, String> cache) {
+    public static String translate(String raw, Translator tr, Map<String, String> cache) {
         String norm = cleanOcr(raw);
-        if (norm.length() < 2 || isPureCyrillic(norm)) return null;
+        if (norm.length() < 2 || isCyrillic(norm)) return null;
         String prot = protect(norm);
         if (cache.containsKey(prot)) return cache.get(prot);
 
-        String g = Models.ONLINE_TRANSLATE ? GoogleTranslator.translate(prot) : null;
-        String gr = g != null ? restoreAndFix(g) : null;
+        String g = Models.ONLINE_TRANSLATE ? google(prot) : null;
+        String gr = g != null ? restore(g) : null;
         if (gr != null && !isUntranslated(gr)) { cache.put(prot, gr); return gr; }
 
         String ml = null;
         try { ml = Tasks.await(tr.translate(prot)); } catch (Exception e) { }
-        String mr = ml != null ? restoreAndFix(ml) : null;
+        String mr = ml != null ? restore(ml) : null;
         if (mr != null && !isUntranslated(mr)) { cache.put(prot, mr); return mr; }
 
         if (!Models.ONLINE_TRANSLATE) {
-            g = GoogleTranslator.translate(prot);
-            gr = g != null ? restoreAndFix(g) : null;
+            g = google(prot);
+            gr = g != null ? restore(g) : null;
             if (gr != null && !isUntranslated(gr)) { cache.put(prot, gr); return gr; }
         }
         String mm = myMemory(prot);
         if (mm != null) {
-            String mrr = restoreAndFix(mm);
+            String mrr = restore(mm);
             if (!isUntranslated(mrr)) { cache.put(prot, mrr); return mrr; }
         }
         String best = (gr != null && gr.length() > (mr != null ? mr.length() : 0)) ? gr : mr;
-        if (best == null) best = restoreAndFix(prot);
+        if (best == null) best = restore(prot);
         cache.put(prot, best != null ? best : "");
         return best;
     }
