@@ -28,120 +28,103 @@ public class ComicTranslator {
         out = out.copy(Bitmap.Config.ARGB_8888, true);
         int W = out.getWidth(), H = out.getHeight();
 
-        float ocrScale = W < 1800 ? 1.5f : 1.0f;
-        Bitmap ocrBmp = ocrScale > 1.01f
-                ? Bitmap.createScaledBitmap(out, Math.round(W * ocrScale), Math.round(H * ocrScale), true)
-                : out;
+        float sc = W < 1800 ? 1.5f : 1.0f;
+        Bitmap ocr = sc > 1.01f ? Bitmap.createScaledBitmap(out, Math.round(W * sc), Math.round(H * sc), true) : out;
+        int ocrW = ocr.getWidth(), ocrH = ocr.getHeight();
 
-        List<ComicLineGrouper.LineData> rawLines = new ArrayList<>();
+        List<List<ComicLineGrouper.LineData>> blocks = new ArrayList<>();
         int sliceH = 1400, overlap = 280, step = sliceH - overlap;
-        int ocrH = ocrBmp.getHeight(), ocrW = ocrBmp.getWidth();
 
         for (int yStart = 0; yStart < ocrH; yStart += step) {
             int yEnd = Math.min(ocrH, yStart + sliceH);
             int h = yEnd - yStart;
             if (h < 24) break;
-            int acceptMin = (yStart == 0) ? 0 : yStart + overlap / 2;
-            int acceptMax = (yEnd >= ocrH) ? ocrH : yEnd - overlap / 2;
+            int accMin = yStart == 0 ? 0 : yStart + overlap / 2;
+            int accMax = yEnd >= ocrH ? ocrH : yEnd - overlap / 2;
 
-            Bitmap slice = Bitmap.createBitmap(ocrBmp, 0, yStart, ocrW, h);
+            Bitmap slice = Bitmap.createBitmap(ocr, 0, yStart, ocrW, h);
             Text text = Tasks.await(rec.process(InputImage.fromBitmap(slice, 0)));
-            for (Text.TextBlock block : text.getTextBlocks()) {
-                for (Text.Line line : block.getLines()) {
-                    Rect lb = line.getBoundingBox();
-                    String lt = line.getText();
+            for (Text.TextBlock b : text.getTextBlocks()) {
+                Rect bb = b.getBoundingBox();
+                if (bb == null) continue;
+                float cy = yStart + (bb.top + bb.bottom) / 2f;
+                if (cy < accMin || cy >= accMax) continue;
+                List<ComicLineGrouper.LineData> bl = new ArrayList<>();
+                for (Text.Line ln : b.getLines()) {
+                    Rect lb = ln.getBoundingBox();
+                    String lt = ln.getText();
                     if (lb == null || lt == null) continue;
                     String clean = lt.replace("\n", " ").trim();
                     if (clean.length() < 2 || ComicLineGrouper.alnum(clean) < 2) continue;
-                    float cy = yStart + (lb.top + lb.bottom) / 2f;
-                    if (cy < acceptMin || cy >= acceptMax) continue;
-
-                    RectF r = new RectF(
-                            lb.left / ocrScale,
-                            (lb.top + yStart) / ocrScale,
-                            lb.right / ocrScale,
-                            (lb.bottom + yStart) / ocrScale
-                    );
+                    RectF r = new RectF(lb.left / sc, (lb.top + yStart) / sc, lb.right / sc, (lb.bottom + yStart) / sc);
                     if (r.width() < 7f || r.height() < 8f) continue;
                     ComicLineGrouper.clamp(r, W, H);
-                    rawLines.add(new ComicLineGrouper.LineData(r, clean));
+                    bl.add(new ComicLineGrouper.LineData(r, clean));
                 }
+                if (!bl.isEmpty()) blocks.add(ComicLineGrouper.dedupe(bl));
             }
             if (yEnd >= ocrH) break;
         }
 
-        List<ComicLineGrouper.Group> groups = ComicLineGrouper.groupLines(rawLines);
-        List<Float> heights = new ArrayList<>();
-        for (ComicLineGrouper.Group g : groups) heights.add(g.avgH());
-        float medianH = 16f;
-        if (!heights.isEmpty()) {
-            Collections.sort(heights);
-            medianH = heights.get(heights.size() / 2);
+        List<ComicLineGrouper.Group> groups = new ArrayList<>();
+        List<Float> hs = new ArrayList<>();
+        for (List<ComicLineGrouper.LineData> bl : blocks) {
+            for (ComicLineGrouper.Group g : ComicLineGrouper.splitBlock(bl)) {
+                if (g.lines.isEmpty()) continue;
+                groups.add(g);
+                hs.add(g.avgH());
+            }
         }
+        float medianH = 16f;
+        if (!hs.isEmpty()) { Collections.sort(hs); medianH = hs.get(hs.size() / 2); }
 
         Map<String, String> cache = new HashMap<>();
         List<RectF> occupied = new ArrayList<>();
         Canvas canvas = new Canvas(out);
 
         for (ComicLineGrouper.Group g : groups) {
-            if (g.lines.isEmpty()) continue;
             float avgH = g.avgH();
-            if (avgH < 8f) continue;
+            if (avgH < 8.2f) continue;
 
-            boolean overlapFound = false;
-            for (RectF occ : occupied) {
-                if (!RectF.intersects(occ, g.rect)) continue;
-                float ix = Math.min(occ.right, g.rect.right) - Math.max(occ.left, g.rect.left);
-                float iy = Math.min(occ.bottom, g.rect.bottom) - Math.max(occ.top, g.rect.top);
-                float inter = Math.max(0, ix) * Math.max(0, iy);
-                if (inter > g.rect.width() * g.rect.height() * 0.15f) {
-                    overlapFound = true;
-                    break;
-                }
+            boolean ov = false;
+            for (RectF o : occupied) {
+                if (!RectF.intersects(o, g.rect)) continue;
+                float ix = Math.min(o.right, g.rect.right) - Math.max(o.left, g.rect.left);
+                float iy = Math.min(o.bottom, g.rect.bottom) - Math.max(o.top, g.rect.top);
+                if (ix > 0 && iy > 0 && ix * iy > g.rect.width() * g.rect.height() * 0.25f) { ov = true; break; }
             }
-            if (overlapFound) continue;
+            if (ov) continue;
 
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < g.lines.size(); i++) {
-                String t = g.lines.get(i).text;
-                if (i > 0) {
-                    if (sb.toString().endsWith("-")) sb.setLength(sb.length() - 1);
-                    else sb.append(" ");
-                }
-                sb.append(t);
-            }
-            String raw = sb.toString().trim();
+            String raw = ComicLineGrouper.joinText(g);
             if (raw.length() < 2 || ComicTextUtils.isPureCyrillic(raw)) continue;
 
             ComicDrawer.BgInfo bgInfo = ComicDrawer.analyzeBg(out, g.rect);
-            boolean uniformLight = bgInfo.uniformity >= 0.40f && Models.isLight(bgInfo.color);
-            if (ComicTextUtils.isSfxOrLogo(raw, avgH, medianH, uniformLight)) continue;
+            List<RectF> obstacles = new ArrayList<>();
+            for (ComicLineGrouper.Group o : groups) if (o != g) obstacles.add(o.rect);
 
-            if (!uniformLight) {
-                int words = raw.split("\\s+").length;
-                String low = raw.toLowerCase(Locale.ROOT);
-                if (g.rect.top < H * 0.06f && g.rect.width() > W * 0.4f && avgH < 12f) continue;
-                if (g.rect.bottom > H * 0.93f && (low.contains("marvel") || low.contains("www.") || low.contains("rights reserved"))) continue;
-                if (words < 3 && raw.length() < 15) continue;
+            ComicDrawer.Interior inter = null;
+            if (bgInfo.uniformity >= 0.42f && Models.isLight(bgInfo.color) && bgInfo.contrast >= 0.015f) {
+                inter = ComicDrawer.findInterior(out, g.rect, bgInfo.color, avgH, obstacles);
             }
+            boolean inBox = inter != null && inter.found;
+            if (ComicTextUtils.isJunk(raw, avgH, medianH, inBox, W, H, g.rect)) continue;
 
             String translated = ComicTextUtils.translateText(raw, tr, cache);
             if (translated == null || translated.trim().isEmpty()) continue;
 
-            int align = ComicLineGrouper.detectAlign(g);
-            int fg;
-            RectF drawBox = new RectF(g.rect);
-            float padX = Math.min(5f, avgH * 0.26f);
-            float padY = Math.min(4f, avgH * 0.22f);
-            drawBox.inset(-padX, -padY);
-            ComicLineGrouper.clamp(drawBox, W, H);
+            int bg = bgInfo.color;
+            int fg = Models.isLight(bg) ? Color.parseColor("#111111") : Color.WHITE;
+            boolean whiteBubble = inBox && ComicDrawer.isWhiteish(bg);
+            int align = whiteBubble ? 1 : 0;
+            RectF drawBox;
 
-            if (uniformLight) {
-                int bg = bgInfo.color;
-                fg = Models.isLight(bg) ? Color.parseColor("#111111") : Color.WHITE;
-                // Полностью затираем и чёрные английские буквы, и фон под ними
-                ComicDrawer.eraseRect(canvas, drawBox, bg);
-                ComicDrawer.drawComicText(canvas, drawBox, translated, fg, avgH, align, false, 7.5f);
+            if (inBox) {
+                ComicDrawer.erasePixels(out, inter.pixels, bg);
+                drawBox = new RectF(inter.box);
+                drawBox.inset(3f, 2f);
+                ComicLineGrouper.clamp(drawBox, W, H);
+                ComicDrawer.drawText(canvas, drawBox, translated, fg, align, avgH, false, 8.5f);
+                occupied.add(new RectF(inter.box));
             } else {
                 for (ComicLineGrouper.LineData ld : g.lines) {
                     RectF tight = new RectF(ld.rect);
@@ -150,18 +133,22 @@ public class ComicTranslator {
                     int lbg = ComicDrawer.sampleRingBg(out, tight);
                     ComicDrawer.eraseRect(canvas, tight, lbg);
                 }
-                int lbg = ComicDrawer.sampleRingBg(out, g.rect);
-                fg = Models.isLight(lbg) ? Color.parseColor("#111111") : Color.WHITE;
-                ComicDrawer.drawComicText(canvas, drawBox, translated, fg, avgH, align, true, 7.5f);
+                drawBox = new RectF(g.rect);
+                drawBox.inset(-3f, -2f);
+                ComicLineGrouper.clamp(drawBox, W, H);
+                if (bgInfo.uniformity >= 0.55f && Models.isLight(bg)) {
+                    ComicDrawer.eraseRect(canvas, drawBox, bg);
+                    ComicDrawer.drawText(canvas, drawBox, translated, fg, align, avgH, false, 8.5f);
+                } else {
+                    ComicDrawer.drawText(canvas, drawBox, translated, fg, align, avgH, true, 8.5f);
+                }
+                occupied.add(new RectF(drawBox));
             }
 
             Models.Bubble b = new Models.Bubble();
-            b.rect = drawBox;
-            b.translatedText = translated;
-            b.bgColor = bgInfo.color;
-            b.textColor = fg;
+            b.rect = drawBox; b.translatedText = translated;
+            b.bgColor = bg; b.textColor = fg;
             page.bubbles.add(b);
-            occupied.add(new RectF(drawBox));
         }
 
         page.bitmap = out;
