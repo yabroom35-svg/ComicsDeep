@@ -10,7 +10,7 @@ curl -fL --retry 3 -o "$ASSETS_DIR/comic_font.ttf" "https://raw.githubuserconten
 curl -fL --retry 3 -o "$ASSETS_DIR/comic_font.ttf" "https://raw.githubusercontent.com/google/fonts/main/ofl/underdog/Underdog-Regular.ttf" || true
 if [ ! -s "$ASSETS_DIR/comic_font.ttf" ]; then echo "ERROR: font download failed"; exit 1; fi
 
-FILES="MainActivity.java Models.java ComicDrawer.java BubbleZoomDialog.java CharacterSelectView.java ZoomablePageView.java GoogleTranslator.java ComicTranslator.java SummaryProviders.java CbzLoader.java ComicActions.java ComicReaderLayout.java"
+FILES="MainActivity.java Models.java ComicDrawer.java BubbleZoomDialog.java CharacterSelectView.java ZoomablePageView.java GoogleTranslator.java ComicLineGrouper.java ComicTextUtils.java ComicTranslator.java SummaryProviders.java CbzLoader.java ComicActions.java ComicReaderLayout.java"
 
 for f in $FILES; do
   if [ ! -s "android-patch/$f" ]; then echo "ERROR: Missing android-patch/$f"; exit 1; fi
