@@ -264,9 +264,11 @@ public class ComicReaderLayout extends FrameLayout {
     }
 
     Bitmap captureCurrentView() {
-        if (showingTranslation && translatedScroll.getWidth() > 0 && translatedScroll.getHeight() > 0) {
-            Bitmap bmp = Bitmap.createBitmap(translatedScroll.getWidth(), translatedScroll.getHeight(), Bitmap.Config.ARGB_8888);
-            translatedScroll.draw(new Canvas(bmp));
+        int w = getWidth(), h = getHeight();
+        if (w > 0 && h > 0) {
+            Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            this.draw(c);
             return bmp;
         }
         return captureWebView();
