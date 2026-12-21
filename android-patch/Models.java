@@ -25,24 +25,25 @@ public class Models {
         return COMIC != null ? COMIC : Typeface.create("sans-serif-condensed", Typeface.BOLD);
     }
 
-    public static class Bubble {
-        public RectF rect;
-        public String translatedText;
-        public int bgColor;
-        public int textColor;
+    public static boolean isLight(int color) {
+        double lum = 0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color);
+        return lum > 135;
+    }
+
+    public static class TextBlock {
+        public RectF rect = new RectF();
+        public String original = "";
+        public String translated = "";
+        public int bgColor = Color.WHITE;
     }
 
     public static class Page {
         public Bitmap bitmap;
-        public List<Bubble> bubbles = new ArrayList<>();
+        public List<TextBlock> blocks = new ArrayList<>();
+        public boolean analyzed = false;
     }
 
     public interface SummaryCallback {
         void onDone(String text, boolean isError);
-    }
-
-    public static boolean isLight(int color) {
-        double lum = 0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color);
-        return lum > 135;
     }
 }
