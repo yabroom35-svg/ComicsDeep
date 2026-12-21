@@ -203,25 +203,39 @@ public class TextUtils {
         String prot = protect(norm);
         if (cache.containsKey(prot)) return cache.get(prot);
 
-        String g = Models.ONLINE_TRANSLATE ? google(prot) : null;
-        String gr = g != null ? restore(g) : null;
-        if (gr != null && !isUntranslated(gr)) { cache.put(prot, gr); return gr; }
+        String g = null, gr = null;
 
-        String ml = null;
+        if (Models.ONLINE_TRANSLATE) {
+            g = LibreTranslateHelper.translate(prot);
+            if (g != null) gr = restore(g);
+            if (gr != null && !isUntranslated(gr)) { cache.put(prot, gr); return gr; }
+
+            g = google(prot);
+            if (g != null) gr = restore(g);
+            if (gr != null && !isUntranslated(gr)) { cache.put(prot, gr); return gr; }
+        }
+
+        String ml = null, mr = null;
         try { ml = Tasks.await(tr.translate(prot)); } catch (Exception e) { }
-        String mr = ml != null ? restore(ml) : null;
+        if (ml != null) mr = restore(ml);
         if (mr != null && !isUntranslated(mr)) { cache.put(prot, mr); return mr; }
 
         if (!Models.ONLINE_TRANSLATE) {
+            g = LibreTranslateHelper.translate(prot);
+            if (g != null) gr = restore(g);
+            if (gr != null && !isUntranslated(gr)) { cache.put(prot, gr); return gr; }
+
             g = google(prot);
-            gr = g != null ? restore(g) : null;
+            if (g != null) gr = restore(g);
             if (gr != null && !isUntranslated(gr)) { cache.put(prot, gr); return gr; }
         }
+
         String mm = myMemory(prot);
         if (mm != null) {
             String mrr = restore(mm);
             if (!isUntranslated(mrr)) { cache.put(prot, mrr); return mrr; }
         }
+
         String best = (gr != null && gr.length() > (mr != null ? mr.length() : 0)) ? gr : mr;
         if (best == null) best = restore(prot);
         cache.put(prot, best != null ? best : "");
