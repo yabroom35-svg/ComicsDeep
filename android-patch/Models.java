@@ -16,12 +16,12 @@ public class Models {
         try {
             COMIC = Typeface.createFromAsset(ctx.getAssets(), "comic_font.ttf");
         } catch (Exception e) {
-            COMIC = Typeface.create("casual", Typeface.BOLD);
+            COMIC = Typeface.create("sans-serif-condensed", Typeface.BOLD);
         }
     }
 
     public static Typeface comicFont() {
-        return COMIC != null ? COMIC : Typeface.create("casual", Typeface.BOLD);
+        return COMIC != null ? COMIC : Typeface.create("sans-serif-condensed", Typeface.BOLD);
     }
 
     public static class Bubble {
