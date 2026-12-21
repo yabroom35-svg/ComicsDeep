@@ -1,29 +1,21 @@
 package com.comicreader.app;
 
-import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.EditText;
-import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
-import android.widget.Toast;
+import android.widget.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -35,26 +27,29 @@ public class ComicReaderLayout extends FrameLayout {
     WebView webView;
     ScrollView translatedScroll;
     LinearLayout pagesContainer;
+    LinearLayout homeContainer;
+    FrameLayout readerOverlay;
     TextView statusBar;
     TextView toggleButton;
+    HorizontalScrollView bottomBar;
     SharedPreferences prefs;
+
     final Handler mainHandler = new Handler(Looper.getMainLooper());
     final ExecutorService executor = Executors.newSingleThreadExecutor();
-
     boolean showingTranslation = false;
     boolean busy = false;
     Bitmap lastCapturedBitmap;
-    final List<ComicProcessor.Page> translatedPages = new ArrayList<>();
+    final List<Models.Page> translatedPages = new ArrayList<>();
 
     public ComicReaderLayout(Context context) {
         super(context);
         prefs = context.getSharedPreferences("comic_prefs", Context.MODE_PRIVATE);
-        initUI();
-        loadUrl(prefs.getString("last_url", "https://com-x.life"));
+        buildUi();
+        showHome();
     }
 
-    private void initUI() {
-        setBackgroundColor(Color.parseColor("#F3F4F6"));
+    private void buildUi() {
+        setBackgroundColor(Color.parseColor("#121218"));
 
         webView = new WebView(getContext());
         WebSettings ws = webView.getSettings();
@@ -65,175 +60,204 @@ public class ComicReaderLayout extends FrameLayout {
         ws.setBuiltInZoomControls(true);
         ws.setDisplayZoomControls(false);
         webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public void onPageFinished(WebView view, String url) {
+            @Override public void onPageFinished(WebView v, String url) {
                 prefs.edit().putString("last_url", url).apply();
             }
         });
+        webView.setVisibility(GONE);
         addView(webView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
+        readerOverlay = new FrameLayout(getContext());
+        readerOverlay.setBackgroundColor(Color.parseColor("#121218"));
+        readerOverlay.setVisibility(GONE);
         translatedScroll = new ScrollView(getContext());
-        translatedScroll.setVisibility(GONE);
-        translatedScroll.setBackgroundColor(Color.parseColor("#F3F4F6"));
+        translatedScroll.setBackgroundColor(Color.parseColor("#121218"));
         pagesContainer = new LinearLayout(getContext());
         pagesContainer.setOrientation(LinearLayout.VERTICAL);
-        pagesContainer.setPadding(0, 44, 0, 64);
+        pagesContainer.setPadding(0, 44, 0, 80);
         translatedScroll.addView(pagesContainer);
-        addView(translatedScroll, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        readerOverlay.addView(translatedScroll, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        addView(readerOverlay, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
-        LinearLayout topBar = new LinearLayout(getContext());
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setBackgroundColor(Color.WHITE);
-        topBar.setPadding(14, 10, 14, 10);
-        topBar.setElevation(4f);
+        homeContainer = new LinearLayout(getContext());
+        homeContainer.setOrientation(LinearLayout.VERTICAL);
+        homeContainer.setBackgroundColor(Color.parseColor("#121218"));
+        homeContainer.setPadding(24, 80, 24, 24);
+        homeContainer.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        TextView title = new TextView(getContext());
+        title.setText("COMIC READER");
+        title.setTextColor(Color.parseColor("#FFD700"));
+        title.setTextSize(34f);
+        title.setTypeface(Models.comicFont());
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, 10, 0, 30);
+        homeContainer.addView(title);
+
+        homeContainer.addView(bigButton("Мои комиксы\n(перевести файлы)", "#B3E94560", v -> ComicActions.pickComics(this)));
+        homeContainer.addView(bigButton("Com-X.life", "#B300D4FF", v -> openComX()));
+        homeContainer.addView(bigButton("Настройки Gemini", "#B3FFD700", v -> ComicActions.showSettings(this)));
+        addView(homeContainer, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        LinearLayout top = new LinearLayout(getContext());
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setBackgroundColor(Color.parseColor("#66000000"));
+        top.setPadding(12, 8, 12, 8);
 
         statusBar = new TextView(getContext());
-        statusBar.setText("ComicReader • com-x.life");
-        statusBar.setTextColor(Color.parseColor("#1F2937"));
+        statusBar.setText("ComicReader");
+        statusBar.setTextColor(Color.WHITE);
         statusBar.setTextSize(13f);
         statusBar.setSingleLine(true);
         statusBar.setEllipsize(TextUtils.TruncateAt.END);
-        topBar.addView(statusBar, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(statusBar, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
 
         toggleButton = new TextView(getContext());
-        toggleButton.setText("Показать перевод");
-        toggleButton.setTextColor(Color.parseColor("#1D4ED8"));
+        toggleButton.setText("Перевод");
+        toggleButton.setTextColor(Color.parseColor("#FFD700"));
         toggleButton.setTextSize(12f);
+        toggleButton.setTypeface(Models.comicFont());
         toggleButton.setPadding(12, 6, 12, 6);
         toggleButton.setVisibility(GONE);
-        toggleButton.setOnClickListener(v -> ComicActions.toggleTranslationView(this));
-        topBar.addView(toggleButton);
+        toggleButton.setOnClickListener(v -> toggleTranslation());
+        top.addView(toggleButton);
 
         LayoutParams topLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         topLp.gravity = Gravity.TOP;
-        addView(topBar, topLp);
+        addView(top, topLp);
 
-        HorizontalScrollView bottomScroll = new HorizontalScrollView(getContext());
-        bottomScroll.setHorizontalScrollBarEnabled(false);
-        bottomScroll.setBackgroundColor(Color.WHITE);
-        bottomScroll.setElevation(8f);
+        bottomBar = new HorizontalScrollView(getContext());
+        bottomBar.setHorizontalScrollBarEnabled(false);
+        bottomBar.setBackgroundColor(Color.parseColor("#66000000"));
+        bottomBar.setVisibility(GONE);
 
         LinearLayout bar = new LinearLayout(getContext());
         bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setPadding(10, 10, 10, 12);
+        bar.setPadding(10, 8, 10, 10);
+        bar.addView(pill("Меню", "#AA222222", v -> showHome()));
+        bar.addView(pill("Весь комикс", "#AAE94560", v -> ComicActions.translateWholeComic(this)));
+        bar.addView(pill("Экран", "#AA00D4FF", v -> ComicActions.translateScreen(this)));
+        bar.addView(pill("Персонаж", "#AAFFD700", v -> ComicActions.startCharacterPick(this)));
+        bar.addView(pill("Настройки", "#AA555555", v -> ComicActions.showSettings(this)));
 
-        bar.addView(makePillButton("Сайт / URL", "#E0F2FE", v -> showUrlDialog()));
-        bar.addView(makePillButton("Перевести экран", "#FEF9C3", v -> ComicActions.translateCurrentScreen(this)));
-        bar.addView(makePillButton("Весь комикс", "#DCFCE7", v -> ComicActions.translateWholeComic(this)));
-        bar.addView(makePillButton("Персонаж", "#FEE2E2", v -> startCharacterSelection()));
-        bar.addView(makePillButton("Перевод / Сайт", "#EDE9FE", v -> ComicActions.toggleTranslationView(this)));
-        bar.addView(makePillButton("Настройки", "#F3F4F6", v -> showSettingsDialog()));
-
-        bottomScroll.addView(bar);
-        LayoutParams bottomLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        bottomLp.gravity = Gravity.BOTTOM;
-        addView(bottomScroll, bottomLp);
+        bottomBar.addView(bar);
+        LayoutParams botLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        botLp.gravity = Gravity.BOTTOM;
+        addView(bottomBar, botLp);
     }
 
-    private TextView makePillButton(String label, String bgHex, OnClickListener listener) {
+    private TextView bigButton(String label, String color, OnClickListener l) {
         TextView btn = new TextView(getContext());
         btn.setText(label);
-        btn.setTextColor(Color.parseColor("#111827"));
-        btn.setTextSize(13f);
-        btn.setTypeface(Typeface.DEFAULT_BOLD);
+        btn.setTextColor(Color.WHITE);
+        btn.setTextSize(20f);
+        btn.setTypeface(Models.comicFont());
         btn.setGravity(Gravity.CENTER);
-        btn.setPadding(24, 18, 24, 18);
+        btn.setPadding(24, 28, 24, 28);
         GradientDrawable gd = new GradientDrawable();
-        gd.setColor(Color.parseColor(bgHex));
-        gd.setCornerRadius(40f);
-        gd.setStroke(2, Color.parseColor("#E5E7EB"));
+        gd.setColor(Color.parseColor(color));
+        gd.setCornerRadius(24f);
+        gd.setStroke(4, Color.WHITE);
         btn.setBackground(gd);
-        btn.setOnClickListener(listener);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-        lp.setMargins(8, 0, 8, 0);
+        btn.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 12, 0, 12);
         btn.setLayoutParams(lp);
         return btn;
     }
 
-    private void loadUrl(String url) {
-        statusBar.setText("Загрузка: " + url);
-        webView.loadUrl(url);
-        prefs.edit().putString("last_url", url).apply();
+    private TextView pill(String label, String color, OnClickListener l) {
+        TextView btn = new TextView(getContext());
+        btn.setText(label);
+        btn.setTextColor(Color.WHITE);
+        btn.setTextSize(13f);
+        btn.setTypeface(Models.comicFont());
+        btn.setPadding(20, 12, 20, 12);
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(Color.parseColor(color));
+        gd.setCornerRadius(36f);
+        gd.setStroke(2, Color.WHITE);
+        btn.setBackground(gd);
+        btn.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        lp.setMargins(6, 0, 6, 0);
+        btn.setLayoutParams(lp);
+        return btn;
     }
 
-    private void showUrlDialog() {
-        EditText input = new EditText(getContext());
-        input.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
-        input.setText(webView.getUrl() != null ? webView.getUrl() : "https://com-x.life");
-        new AlertDialog.Builder(getContext())
-                .setTitle("Адрес сайта")
-                .setView(input)
-                .setPositiveButton("Открыть", (d, w) -> {
-                    String url = input.getText().toString().trim();
-                    if (!url.startsWith("http")) url = "https://" + url;
-                    loadUrl(url);
-                })
-                .setNegativeButton("Отмена", null)
-                .show();
+    void showHome() {
+        homeContainer.setVisibility(VISIBLE);
+        webView.setVisibility(GONE);
+        readerOverlay.setVisibility(GONE);
+        bottomBar.setVisibility(GONE);
+        toggleButton.setVisibility(GONE);
+        statusBar.setText("ComicReader");
+    }
+
+    private void openComX() {
+        homeContainer.setVisibility(GONE);
+        readerOverlay.setVisibility(GONE);
+        webView.setVisibility(VISIBLE);
+        bottomBar.setVisibility(VISIBLE);
+        toggleButton.setVisibility(VISIBLE);
+        statusBar.setText("Com-X.life");
+        webView.loadUrl(prefs.getString("last_url", "https://com-x.life"));
+    }
+
+    public void onPickResult(int req, int res, Intent data) {
+        if (req != 1001 || res != android.app.Activity.RESULT_OK || data == null) return;
+        List<android.net.Uri> uris = new ArrayList<>();
+        if (data.getClipData() != null) {
+            for (int i = 0; i < data.getClipData().getItemCount(); i++) {
+                uris.add(data.getClipData().getItemAt(i).getUri());
+            }
+        } else if (data.getData() != null) {
+            uris.add(data.getData());
+        }
+        if (!uris.isEmpty()) ComicActions.translateLocal(this, uris);
+    }
+
+    void addPageToReader(Models.Page page) {
+        if (!showingTranslation) {
+            showingTranslation = true;
+            homeContainer.setVisibility(GONE);
+            webView.setVisibility(GONE);
+            readerOverlay.setVisibility(VISIBLE);
+            toggleButton.setVisibility(VISIBLE);
+            toggleButton.setText("Сайт");
+        }
+        translatedPages.add(page);
+        ZoomablePageView pv = new ZoomablePageView(getContext(), page);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 8, 0, 8);
+        pv.setLayoutParams(lp);
+        pagesContainer.addView(pv);
+    }
+
+    void toggleTranslation() {
+        if (translatedPages.isEmpty()) {
+            Toast.makeText(getContext(), "Сначала переведите комикс", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (showingTranslation) {
+            showingTranslation = false;
+            readerOverlay.setVisibility(GONE);
+            webView.setVisibility(VISIBLE);
+            toggleButton.setText("Перевод");
+            statusBar.setText("Режим сайта");
+        } else {
+            showingTranslation = true;
+            webView.setVisibility(GONE);
+            readerOverlay.setVisibility(VISIBLE);
+            toggleButton.setText("Сайт");
+            statusBar.setText("Режим чтения перевода");
+        }
     }
 
     Bitmap captureWebView() {
         if (webView.getWidth() == 0 || webView.getHeight() == 0) return null;
         Bitmap bmp = Bitmap.createBitmap(webView.getWidth(), webView.getHeight(), Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bmp);
-        webView.draw(canvas);
+        webView.draw(new Canvas(bmp));
         return bmp;
-    }
-
-    private void startCharacterSelection() {
-        Bitmap bmp = (showingTranslation && !translatedPages.isEmpty())
-                ? translatedPages.get(0).bitmap
-                : captureWebView();
-        if (bmp == null) {
-            Toast.makeText(getContext(), "Нет изображения для выбора", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        CharacterSelectView selectView = new CharacterSelectView(getContext(), bmp, selectedCrop -> {
-            statusBar.setText("Отправляю персонажа в Gemini...");
-            requestCharacterSummary(selectedCrop);
-        });
-        addView(selectView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-        statusBar.setText("Проведите пальцем рамку вокруг персонажа");
-    }
-
-    private void requestCharacterSummary(Bitmap crop) {
-        String apiKey = prefs.getString("gemini_key", "");
-        if (apiKey.isEmpty()) {
-            mainHandler.post(() -> {
-                Toast.makeText(getContext(), "Введите бесплатный Gemini API ключ в настройках", Toast.LENGTH_LONG).show();
-                showSettingsDialog();
-            });
-            return;
-        }
-        executor.execute(() -> {
-            ComicProcessor.requestCharacterSummary(apiKey, crop, (text, isErr) -> {
-                mainHandler.post(() -> {
-                    statusBar.setText(isErr ? "Ошибка Gemini" : "Сводка по персонажу готова");
-                    new AlertDialog.Builder(getContext())
-                            .setTitle("Сводка по персонажу")
-                            .setMessage(text)
-                            .setPositiveButton("Закрыть", null)
-                            .show();
-                });
-            });
-        });
-    }
-
-    private void showSettingsDialog() {
-        LinearLayout layout = new LinearLayout(getContext());
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(32, 16, 32, 16);
-        TextView label = new TextView(getContext());
-        label.setText("Бесплатный ключ Gemini (aistudio.google.com/app/apikey):");
-        layout.addView(label);
-        EditText keyInput = new EditText(getContext());
-        keyInput.setText(prefs.getString("gemini_key", ""));
-        layout.addView(keyInput);
-        new AlertDialog.Builder(getContext())
-                .setTitle("Настройки")
-                .setView(layout)
-                .setPositiveButton("Сохранить", (d, w) -> prefs.edit().putString("gemini_key", keyInput.getText().toString().trim()).apply())
-                .setNegativeButton("Закрыть", null)
-                .show();
     }
 }
