@@ -1,92 +1,114 @@
 package com.comicreader.app;
 
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Rect;
-import android.graphics.RectF;
-import android.util.Base64;
-
+import android.graphics.*;
 import com.google.android.gms.tasks.Tasks;
 import com.google.mlkit.nl.translate.*;
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.text.*;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
-
-import org.json.JSONObject;
-
 import java.io.*;
-import java.net.HttpURLConnection;
-import java.net.URL;
+import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 public class ComicTranslator {
-
     public static Translator createTranslator() {
-        TranslatorOptions opt = new TranslatorOptions.Builder()
+        return Translation.getClient(new TranslatorOptions.Builder()
                 .setSourceLanguage(TranslateLanguage.ENGLISH)
-                .setTargetLanguage(TranslateLanguage.RUSSIAN)
-                .build();
-        return Translation.getClient(opt);
+                .setTargetLanguage(TranslateLanguage.RUSSIAN).build());
+    }
+
+    private static void clamp(RectF r, int w, int h) {
+        r.left = Math.max(0, r.left); r.top = Math.max(0, r.top);
+        r.right = Math.min(w, r.right); r.bottom = Math.min(h, r.bottom);
+    }
+
+    private static String translateText(String text, Translator tr) {
+        try {
+            String res = Tasks.await(tr.translate(text));
+            if (res != null && !res.trim().isEmpty()) return res;
+        } catch (Exception e) { }
+        try {
+            URL url = new URL("https://api.mymemory.translated.net/get?q=" + URLEncoder.encode(text, "UTF-8") + "&langpair=en|ru");
+            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(8000); conn.setReadTimeout(8000);
+            if (conn.getResponseCode() < 400) {
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                    StringBuilder sb = new StringBuilder(); String line;
+                    while ((line = br.readLine()) != null) sb.append(line);
+                    String resp = sb.toString();
+                    int idx = resp.indexOf("\"translatedText\":\"");
+                    if (idx >= 0) {
+                        int start = idx + 18, end = resp.indexOf("\"", start);
+                        if (end > start) return resp.substring(start, end);
+                    }
+                }
+            }
+        } catch (Exception e) { }
+        return text;
     }
 
     public static Models.Page translatePage(Bitmap original, TextRecognizer rec, Translator tr) throws Exception {
         Models.Page page = new Models.Page();
         Bitmap work = original;
-        int maxW = 1400;
-        if (original.getWidth() > maxW) {
-            int nh = Math.max(1, Math.round(original.getHeight() * ((float) maxW / original.getWidth())));
-            work = Bitmap.createScaledBitmap(original, maxW, nh, true);
+        if (original.getWidth() > 1400) {
+            int nh = Math.max(1, Math.round(original.getHeight() * (1400f / original.getWidth())));
+            work = Bitmap.createScaledBitmap(original, 1400, nh, true);
         }
         Bitmap out = work.copy(Bitmap.Config.ARGB_8888, true);
         Canvas canvas = new Canvas(out);
-
-        int sliceH = 1300, overlap = 260;
-        int totalH = work.getHeight(), width = work.getWidth();
+        int sliceH = 1300, overlap = 260, totalH = work.getHeight(), width = work.getWidth();
         List<Models.Bubble> bubbles = new ArrayList<>();
-
         int yStart = 0;
         while (yStart < totalH) {
-            int yEnd = Math.min(totalH, yStart + sliceH);
-            int h = yEnd - yStart;
+            int yEnd = Math.min(totalH, yStart + sliceH), h = yEnd - yStart;
             if (h < 20) break;
-
             Bitmap slice = Bitmap.createBitmap(work, 0, yStart, width, h);
             Text text = Tasks.await(rec.process(InputImage.fromBitmap(slice, 0)));
-
             for (Text.TextBlock block : text.getTextBlocks()) {
-                Rect box = block.getBoundingBox();
-                if (box == null) continue;
-                if ((yStart > 0 && box.top <= 6) || (yEnd < totalH && box.bottom >= h - 6)) continue;
-
-                String blockText = block.getText().replace("\n", " ").trim();
+                Rect bb = block.getBoundingBox();
+                if (bb == null) continue;
+                int absTop = bb.top + yStart, absBottom = bb.bottom + yStart, margin = overlap / 2;
+                if (yStart > 0 && absTop < yStart + margin) continue;
+                if (yEnd < totalH && absBottom > yEnd - margin) continue;
+                StringBuilder sb = new StringBuilder();
+                RectF blockRect = null;
+                List<RectF> lineRects = new ArrayList<>();
+                for (Text.Line line : block.getLines()) {
+                    Rect lb = line.getBoundingBox();
+                    if (lb == null) continue;
+                    RectF lr = new RectF(lb.left, lb.top + yStart, lb.right, lb.bottom + yStart);
+                    clamp(lr, out.getWidth(), out.getHeight());
+                    lineRects.add(lr);
+                    if (blockRect == null) blockRect = new RectF(lr); else blockRect.union(lr);
+                    if (line.getText() != null) sb.append(line.getText()).append(" ");
+                }
+                if (blockRect == null) continue;
+                String blockText = sb.toString().replace("\n", " ").trim();
                 if (blockText.length() < 2 || isCyrillic(blockText)) continue;
-
-                String translated = Tasks.await(tr.translate(blockText));
+                String translated = translateText(blockText, tr);
                 if (translated == null || translated.trim().isEmpty()) continue;
-
-                RectF rect = new RectF(box.left, box.top + yStart, box.right, box.bottom + yStart);
-                float pad = Math.max(4f, Math.min(10f, rect.height() * 0.08f));
-                rect.set(Math.max(0, rect.left - pad), Math.max(0, rect.top - pad),
-                        Math.min(out.getWidth(), rect.right + pad), Math.min(out.getHeight(), rect.bottom + pad));
-
-                int bg = ComicDrawer.dominantColor(out, rect);
+                int bgBlock = ComicDrawer.sampleRingBg(out, blockRect);
+                for (RectF lr : lineRects) {
+                    RectF tight = new RectF(lr); tight.inset(-2.5f, -2.5f);
+                    clamp(tight, out.getWidth(), out.getHeight());
+                    ComicDrawer.eraseRect(canvas, tight, bgBlock);
+                }
+                float padX = Math.min(12f, blockRect.width() * 0.14f), padY = Math.min(10f, blockRect.height() * 0.18f);
+                blockRect.inset(-padX, -padY);
+                clamp(blockRect, out.getWidth(), out.getHeight());
+                int bg = ComicDrawer.sampleRingBg(out, blockRect);
                 int fg = Models.isLight(bg) ? Color.parseColor("#111111") : Color.WHITE;
-
-                ComicDrawer.drawBubble(canvas, rect, translated, bg, fg);
-
+                ComicDrawer.eraseRect(canvas, blockRect, bg);
+                ComicDrawer.drawComicText(canvas, blockRect, translated, fg);
                 Models.Bubble b = new Models.Bubble();
-                b.rect = rect; b.translatedText = translated; b.bgColor = bg; b.textColor = fg;
+                b.rect = blockRect; b.translatedText = translated; b.bgColor = bg; b.textColor = fg;
                 bubbles.add(b);
             }
             if (yEnd >= totalH) break;
             yStart = yEnd - overlap;
         }
-
-        page.bitmap = out;
-        page.bubbles = bubbles;
+        page.bitmap = out; page.bubbles = bubbles;
         return page;
     }
 
@@ -115,33 +137,5 @@ public class ComicTranslator {
                 return BitmapFactory.decodeByteArray(data, 0, data.length);
             }
         } catch (Exception e) { return null; }
-    }
-
-    public static void summarize(String apiKey, Bitmap crop, Models.SummaryCallback cb) {
-        try {
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            crop.compress(Bitmap.CompressFormat.JPEG, 80, baos);
-            String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
-            HttpURLConnection conn = (HttpURLConnection) new URL(
-                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=" + apiKey).openConnection();
-            conn.setRequestMethod("POST");
-            conn.setRequestProperty("Content-Type", "application/json");
-            conn.setDoOutput(true);
-            String body = "{\"contents\":[{\"parts\":[{\"text\":\"Это персонаж из комикса. Кратко опиши его на русском: имя (если видно), кто это, способности и роль (3-5 предложений).\"},{\"inline_data\":{\"mime_type\":\"image/jpeg\",\"data\":\"" + b64 + "\"}}]}]}";
-            try (OutputStream os = conn.getOutputStream()) { os.write(body.getBytes(StandardCharsets.UTF_8)); }
-            int code = conn.getResponseCode();
-            InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-            StringBuilder sb = new StringBuilder();
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
-                String line; while ((line = br.readLine()) != null) sb.append(line);
-            }
-            String resp = sb.toString();
-            try {
-                JSONObject json = new JSONObject(resp);
-                String text = json.getJSONArray("candidates").getJSONObject(0)
-                        .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text");
-                cb.onDone(text, false);
-            } catch (Exception pe) { cb.onDone("Ответ API: " + resp, true); }
-        } catch (Exception e) { cb.onDone("Ошибка Gemini: " + e.getMessage(), true); }
     }
 }
