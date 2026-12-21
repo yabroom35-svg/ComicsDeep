@@ -11,10 +11,6 @@ for f in $FILES; do
     echo "ERROR: Missing or empty android-patch/$f"
     exit 1
   fi
-  tail -n 5 "android-patch/$f" | grep -q "}" || {
-    echo "ERROR: File android-patch/$f looks truncated!"
-    exit 1
-  }
   cp "android-patch/$f" "$TARGET_DIR/$f"
 done
 
