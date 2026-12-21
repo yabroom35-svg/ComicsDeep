@@ -35,7 +35,9 @@ public class BubbleZoomDialog {
                 bubble.rect.right - cropRect.left,
                 bubble.rect.bottom - cropRect.top
         );
-        ComicDrawer.drawBubble(c, local, bubble.translatedText, bubble.bgColor, bubble.textColor);
+        ComicDrawer.eraseRect(c, local, bubble.bgColor);
+        ComicDrawer.drawText(c, local, bubble.translatedText, bubble.textColor,
+                1, local.height() * 0.55f, false, 10f);
 
         Dialog dialog = new Dialog(ctx);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -65,8 +67,10 @@ public class BubbleZoomDialog {
             float maxH = getHeight() * 0.72f;
             float sc = Math.min(maxW / bmp.getWidth(), maxH / bmp.getHeight());
             if (sc < 0.6f) sc = 0.6f;
-            float dw = bmp.getWidth() * sc, dh = bmp.getHeight() * sc;
-            float l = (getWidth() - dw) / 2f, t = (getHeight() - dh) / 2f;
+            float dw = bmp.getWidth() * sc;
+            float dh = bmp.getHeight() * sc;
+            float l = (getWidth() - dw) / 2f;
+            float t = (getHeight() - dh) / 2f;
 
             Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
             bg.setColor(Color.WHITE);
