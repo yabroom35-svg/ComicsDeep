@@ -9,7 +9,7 @@ rm -f "$TARGET_DIR"/*.java
 curl -fL --retry 3 -o "$ASSETS_DIR/comic_font.ttf" "https://raw.githubusercontent.com/google/fonts/main/ofl/balsamiqsans/BalsamiqSans-Bold.ttf" || \
 curl -fL --retry 3 -o "$ASSETS_DIR/comic_font.ttf" "https://raw.githubusercontent.com/google/fonts/main/ofl/pangolin/Pangolin-Regular.ttf" || true
 
-FILES="MainActivity.java Models.java TextUtils.java PanelFinder.java PanelZoomDialog.java PageAnalyzer.java PageReaderView.java CharacterSelectView.java CbzLoader.java SummaryProviders.java ComicActions.java ComicReaderLayout.java"
+FILES="MainActivity.java Models.java TextUtils.java LibreTranslateHelper.java PanelFinder.java PanelZoomDialog.java PageAnalyzer.java PageReaderView.java CharacterSelectView.java CbzLoader.java SummaryProviders.java ComicActions.java ComicReaderLayout.java"
 
 for f in $FILES; do
   if [ ! -s "android-patch/$f" ]; then echo "ERROR: Missing android-patch/$f"; exit 1; fi
