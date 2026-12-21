@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.text.InputType;
 import android.view.View;
@@ -33,15 +32,14 @@ public class ComicActions {
 
     private static Bitmap decodeUri(ComicReaderLayout L, Uri uri, int maxDim) {
         try {
-            byte[] all = null;
-            try (InputStream is = L.getContext().getContentResolver().openInputStream(uri)) {
-                java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+            byte[] all;
+            try (InputStream is = L.getContext().getContentResolver().openInputStream(uri);
+                 java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream()) {
                 byte[] buf = new byte[8192];
                 int n;
                 while ((n = is.read(buf)) != -1) baos.write(buf, 0, n);
                 all = baos.toByteArray();
             }
-            if (all == null) return null;
             return CbzLoader.decodeSampled(all, maxDim);
         } catch (Exception e) { return null; }
     }
@@ -72,7 +70,7 @@ public class ComicActions {
                     if (CbzLoader.isZip(L, uri)) {
                         CbzLoader.translateZip(L, uri, rec, tr);
                     } else {
-                        Bitmap bmp = decodeUri(L, uri, 1500);
+                        Bitmap bmp = decodeUri(L, uri, 2048);
                         if (bmp == null) continue;
                         Models.Page page = ComicTranslator.translatePage(bmp, rec, tr);
                         L.mainHandler.post(() -> L.addPageToReader(page));
@@ -250,8 +248,14 @@ public class ComicActions {
         layout.setPadding(36, 20, 36, 20);
         scroll.addView(layout);
 
+        CheckBox cbOnline = new CheckBox(L.getContext());
+        cbOnline.setText("Онлайн-перевод Google (качественнее)");
+        cbOnline.setChecked(L.prefs.getBoolean("translate_online", true));
+        layout.addView(cbOnline);
+
         TextView tProv = new TextView(L.getContext());
         tProv.setText("Сервис сводки по персонажу:");
+        tProv.setPadding(0, 16, 0, 4);
         layout.addView(tProv);
 
         String[] options = {
@@ -291,7 +295,10 @@ public class ComicActions {
                 .setTitle("Настройки")
                 .setView(scroll)
                 .setPositiveButton("Сохранить", (d, w) -> {
+                    boolean online = cbOnline.isChecked();
+                    Models.ONLINE_TRANSLATE = online;
                     L.prefs.edit()
+                            .putBoolean("translate_online", online)
                             .putInt("summary_provider", spinner.getSelectedItemPosition())
                             .putString("gemini_key", gemini.getText().toString().trim())
                             .putString("openrouter_key", orKey.getText().toString().trim())
