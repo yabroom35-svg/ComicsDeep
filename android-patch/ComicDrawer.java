@@ -19,8 +19,13 @@ public class ComicDrawer {
     }
 
     public static boolean isWhiteish(int c) {
+        return Color.red(c) >= 205 && Color.green(c) >= 205 && Color.blue(c) >= 205;
+    }
+
+    public static boolean isBubbleColor(int c) {
         int r = Color.red(c), g = Color.green(c), b = Color.blue(c);
-        return r >= 228 && g >= 228 && b >= 228;
+        if (isWhiteish(c)) return true;
+        return r > 200 && g > 185 && b < 140 && b > 10;
     }
 
     private static boolean closeColor(int c, int bg, int tol) {
@@ -34,43 +39,45 @@ public class ComicDrawer {
         int left = Math.max(0, (int) rect.left), top = Math.max(0, (int) rect.top);
         int right = Math.min(bmp.getWidth() - 1, (int) rect.right);
         int bottom = Math.min(bmp.getHeight() - 1, (int) rect.bottom);
-        if (right <= left || bottom <= top) { info.uniformity = 1f; info.contrast = 1f; return info; }
+        if (right <= left || bottom <= top) { info.uniformity = 1f; info.contrast = 0f; return info; }
 
         Map<Integer, int[]> map = new HashMap<>();
-        int total = 0, lightCnt = 0;
-        int sx = Math.max(1, (right - left) / 22), sy = Math.max(1, (bottom - top) / 22);
+        int total = 0;
+        int sx = Math.max(1, (right - left) / 24), sy = Math.max(1, (bottom - top) / 24);
         for (int x = left; x <= right; x += sx) {
             for (int y = top; y <= bottom; y += sy) {
                 int c = bmp.getPixel(x, y);
-                total++;
-                if ((Color.red(c) + Color.green(c) + Color.blue(c)) / 3 < 85) continue;
-                lightCnt++;
-                int key = ((Color.red(c) >> 4) << 4) << 16 | ((Color.green(c) >> 4) << 4) << 8 | ((Color.blue(c) >> 4) << 4);
+                int key = ((Color.red(c) >> 4) << 4) << 16
+                        | ((Color.green(c) >> 4) << 4) << 8
+                        | ((Color.blue(c) >> 4) << 4);
                 int[] v = map.get(key);
                 if (v == null) { v = new int[]{0, 0, 0, 0}; map.put(key, v); }
                 v[0]++; v[1] += Color.red(c); v[2] += Color.green(c); v[3] += Color.blue(c);
+                total++;
             }
         }
-        if (total == 0) { info.uniformity = 1f; info.contrast = 1f; return info; }
+        if (total == 0) { info.uniformity = 1f; info.contrast = 0f; return info; }
         int[] best = null;
         for (int[] v : map.values()) if (best == null || v[0] > best[0]) best = v;
-        if (best == null || best[0] == 0) { info.color = Color.BLACK; info.uniformity = 0f; info.contrast = 0f; return info; }
+        if (best == null) return info;
         info.color = Color.rgb(best[1] / best[0], best[2] / best[0], best[3] / best[0]);
-        info.uniformity = lightCnt > 0 ? (float) best[0] / lightCnt : 0f;
-        info.contrast = 1f - (float) lightCnt / total;
+        info.uniformity = (float) best[0] / total;
+        info.contrast = 1f - info.uniformity;
         return info;
     }
 
     public static int sampleRingBg(Bitmap bmp, RectF rect) {
-        int x1 = Math.max(0, (int) rect.left - 7), y1 = Math.max(0, (int) rect.top - 7);
-        int x2 = Math.min(bmp.getWidth() - 1, (int) rect.right + 7), y2 = Math.min(bmp.getHeight() - 1, (int) rect.bottom + 7);
+        int x1 = Math.max(0, (int) rect.left - 8), y1 = Math.max(0, (int) rect.top - 8);
+        int x2 = Math.min(bmp.getWidth() - 1, (int) rect.right + 8);
+        int y2 = Math.min(bmp.getHeight() - 1, (int) rect.bottom + 8);
         Map<Integer, int[]> map = new HashMap<>();
         for (int y = y1; y <= y2; y += 2) {
             for (int x = x1; x <= x2; x += 2) {
-                if (rect.contains(x, y)) continue;
+                if (x >= rect.left - 2 && x <= rect.right + 2 && y >= rect.top - 2 && y <= rect.bottom + 2) continue;
                 int c = bmp.getPixel(x, y);
-                if ((Color.red(c) + Color.green(c) + Color.blue(c)) / 3 < 80) continue;
-                int key = ((Color.red(c) >> 4) << 4) << 16 | ((Color.green(c) >> 4) << 4) << 8 | ((Color.blue(c) >> 4) << 4);
+                int key = ((Color.red(c) >> 4) << 4) << 16
+                        | ((Color.green(c) >> 4) << 4) << 8
+                        | ((Color.blue(c) >> 4) << 4);
                 int[] v = map.get(key);
                 if (v == null) { v = new int[]{0, 0, 0, 0}; map.put(key, v); }
                 v[0]++; v[1] += Color.red(c); v[2] += Color.green(c); v[3] += Color.blue(c);
@@ -78,56 +85,57 @@ public class ComicDrawer {
         }
         int[] best = null;
         for (int[] v : map.values()) if (best == null || v[0] > best[0]) best = v;
-        return (best == null || best[0] == 0) ? Color.WHITE : Color.rgb(best[1] / best[0], best[2] / best[0], best[3] / best[0]);
+        if (best == null || best[0] == 0) return Color.WHITE;
+        return Color.rgb(best[1] / best[0], best[2] / best[0], best[3] / best[0]);
     }
 
-    private static boolean passable(Bitmap out, int x, int y, int bg, RectF textPad) {
+    private static boolean passable(Bitmap out, int x, int y, int bg, RectF textArea) {
         if (x < 0 || y < 0 || x >= out.getWidth() || y >= out.getHeight()) return false;
-        if (textPad.contains(x, y)) return true;
+        if (textArea.contains(x, y)) return true;
         int c = out.getPixel(x, y);
         if ((Color.red(c) + Color.green(c) + Color.blue(c)) / 3 < 82) return false;
         return closeColor(c, bg, 95);
     }
 
-    public static Interior findInterior(Bitmap out, RectF textRect, int bg, float avgH, List<RectF> obstacles) {
+    public static Interior findInterior(Bitmap out, RectF textRect, int bg, float avgH) {
         Interior res = new Interior();
         int W = out.getWidth(), H = out.getHeight();
-        int maxR = (int) Math.min(230f, Math.max(70f, avgH * 4.5f));
+        int maxR = (int) Math.min(220f, Math.max(65f, avgH * 4.5f));
         int wx1 = Math.max(0, (int) textRect.left - maxR), wy1 = Math.max(0, (int) textRect.top - maxR);
         int wx2 = Math.min(W - 1, (int) textRect.right + maxR), wy2 = Math.min(H - 1, (int) textRect.bottom + maxR);
         int ww = wx2 - wx1 + 1, wh = wy2 - wy1 + 1;
         if (ww <= 4 || wh <= 4) return res;
 
-        boolean[] blocked = new boolean[ww * wh];
-        if (obstacles != null) {
-            for (RectF r : obstacles) {
-                if (r == null) continue;
-                int rx1 = Math.max(wx1, (int) r.left - 2), ry1 = Math.max(wy1, (int) r.top - 2);
-                int rx2 = Math.min(wx2, (int) r.right + 2), ry2 = Math.min(wy2, (int) r.bottom + 2);
-                for (int y = ry1; y <= ry2; y++) for (int x = rx1; x <= rx2; x++) blocked[(y - wy1) * ww + (x - wx1)] = true;
-            }
-        }
-        RectF textPad = new RectF(textRect); textPad.inset(-4f, -4f);
+        RectF textArea = new RectF(textRect);
+        textArea.inset(-4f, -4f);
         int[] seeds = {
-                (int) textRect.left - 2, (int) textRect.centerY(), (int) textRect.right + 2, (int) textRect.centerY(),
-                (int) textRect.centerX(), (int) textRect.top - 2, (int) textRect.centerX(), (int) textRect.bottom + 2,
-                (int) textRect.left + 2, (int) textRect.top + 2, (int) textRect.right - 2, (int) textRect.bottom - 2
+                (int) textRect.left - 2, (int) textRect.centerY(),
+                (int) textRect.right + 2, (int) textRect.centerY(),
+                (int) textRect.centerX(), (int) textRect.top - 2,
+                (int) textRect.centerX(), (int) textRect.bottom + 2
         };
         boolean[] vis = new boolean[ww * wh];
         int[] q = new int[ww * wh];
-        int bestCount = 0; int[] bestPx = null; RectF bestBox = null;
+        int bestCount = 0;
+        int[] bestPx = null;
+        RectF bestBox = null;
 
         for (int s = 0; s < seeds.length; s += 2) {
             int sx = Math.max(wx1 + 1, Math.min(wx2 - 1, seeds[s]));
             int sy = Math.max(wy1 + 1, Math.min(wy2 - 1, seeds[s + 1]));
-            if (!passable(out, sx, sy, bg, textPad)) {
+            if (!passable(out, sx, sy, bg, textArea)) {
                 boolean ok = false;
-                for (int r = 2; r <= 12 && !ok; r += 2)
-                    for (int dy = -r; dy <= r && !ok; dy += 2)
+                for (int r = 2; r <= 12 && !ok; r += 2) {
+                    for (int dy = -r; dy <= r && !ok; dy += 2) {
                         for (int dx = -r; dx <= r; dx += 2) {
                             int nx = sx + dx, ny = sy + dy;
-                            if (nx > wx1 && nx < wx2 && ny > wy1 && ny < wy2 && passable(out, nx, ny, bg, textPad)) { sx = nx; sy = ny; ok = true; break; }
+                            if (nx > wx1 && nx < wx2 && ny > wy1 && ny < wy2
+                                    && passable(out, nx, ny, bg, textArea)) {
+                                sx = nx; sy = ny; ok = true; break;
+                            }
                         }
+                    }
+                }
                 if (!ok) continue;
             }
             Arrays.fill(vis, false);
@@ -135,6 +143,7 @@ public class ComicDrawer {
             int start = (sy - wy1) * ww + (sx - wx1);
             vis[start] = true; q[tail++] = start;
             int minX = sx, maxX = sx, minY = sy, maxY = sy;
+
             while (head < tail) {
                 int idx = q[head++], lx = idx % ww, ly = idx / ww;
                 int px = lx + wx1, py = ly + wy1;
@@ -145,7 +154,7 @@ public class ComicDrawer {
                     int nx = lx + dxs[k], ny = ly + dys[k];
                     if (nx < 0 || nx >= ww || ny < 0 || ny >= wh) continue;
                     int nidx = ny * ww + nx;
-                    if (vis[nidx] || blocked[nidx] || !passable(out, nx + wx1, ny + wy1, bg, textPad)) continue;
+                    if (vis[nidx] || !passable(out, nx + wx1, ny + wy1, bg, textArea)) continue;
                     vis[nidx] = true; q[tail++] = nidx;
                 }
             }
@@ -161,9 +170,9 @@ public class ComicDrawer {
         }
         if (bestPx == null || bestBox == null) return res;
         float bw = bestBox.width(), bh = bestBox.height();
-        if (bw < textRect.width() * 0.65f || bh < textRect.height() * 0.75f) return res;
-        if (bw > W * 0.58f && bh > H * 0.45f) return res;
-        if (bw * bh > W * H * 0.14f) return res;
+        if (bw < textRect.width() * 0.75f || bh < textRect.height() * 0.75f) return res;
+        if (bw > W * 0.68f && bh > H * 0.5f) return res;
+        if (bw * bh > W * H * 0.17f) return res;
         res.found = true; res.box = bestBox; res.pixels = bestPx;
         return res;
     }
@@ -206,10 +215,10 @@ public class ComicDrawer {
             best = new StaticLayout(text, tp, Math.max(1, (int) maxW), la, 0.96f, 0f, false);
         }
         float tx = rect.left + 2f;
-        float ty = alignType == 0 ? rect.top + 1f
-                : rect.top + Math.max(0f, (rect.height() - Math.min(best.getHeight(), maxH)) / 2f);
+        float ty = rect.centerY() - best.getHeight() / 2f;
+        if (ty < 2f) ty = 2f;
+
         canvas.save();
-        canvas.clipRect(rect);
         canvas.translate(tx, ty);
         if (stroke) {
             TextPaint st = new TextPaint(tp);
